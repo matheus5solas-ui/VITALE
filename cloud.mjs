@@ -291,16 +291,18 @@ document.body.append(weeklyHistoryDialog);
 function confirmFromWeeklyHistory(student,week){
  const dateLabel=date=>date.split('-').reverse().join('/');
  const withinWeek=date=>date>=week.week_start&&date<=week.week_end;
- const presences=classAttendance(student,false).filter(t=>withinWeek(day(t.occurred_at)));
+ const cycle=packageWindow(student);
+ const withinHistory=date=>cycle?date>=cycle.start&&date<=cycle.end:withinWeek(date);
+ const presences=cycle?packageAttendances(student):classAttendance(student,false).filter(t=>withinHistory(day(t.occurred_at)));
  const presenceDays=new Set(presences.map(t=>day(t.occurred_at)));
  const absenceLabels={absent:'Falta confirmada',excused:'Falta justificada',made_up:'Falta reposta'};
  const rows=[
   ...presences.map(t=>({date:day(t.occurred_at),status:'Presença confirmada',detail:new Date(t.occurred_at).toLocaleTimeString('pt-BR',{timeZone:'America/Fortaleza',hour:'2-digit',minute:'2-digit'})+' · '+(t.source==='facial'?'Facial':'Manual')})),
-  ...(data.pilates_class_adjustments||[]).filter(a=>a.student_id===student.id&&withinWeek(a.class_date)&&!presenceDays.has(a.class_date)&&Object.hasOwn(absenceLabels,a.status)).map(a=>({date:a.class_date,status:absenceLabels[a.status],detail:a.note||'—'}))
+  ...(data.pilates_class_adjustments||[]).filter(a=>a.student_id===student.id&&withinHistory(a.class_date)&&!presenceDays.has(a.class_date)&&Object.hasOwn(absenceLabels,a.status)).map(a=>({date:a.class_date,status:absenceLabels[a.status],detail:a.note||'—'}))
  ].sort((a,b)=>a.date.localeCompare(b.date));
  weeklyHistoryDialog.setAttribute('aria-labelledby','weeklyHistoryTitle');
- weeklyHistoryDialog.innerHTML='<form method="dialog"><h3 id="weeklyHistoryTitle">Presenças e faltas da semana</h3><p><strong>'+esc(student.name)+'</strong> · '+esc(dateLabel(week.week_start))+' a '+esc(dateLabel(week.week_end))+'</p><p>Dias habituais: '+esc(weekdayLabel(student.weekly_class_days))+' · '+esc(week.missing_classes)+' possível(is) falta(s) na apuração semanal.</p>'+
-  (rows.length?'<table><thead><tr><th>Data</th><th>Situação</th><th>Detalhes</th></tr></thead><tbody>'+rows.map(row=>'<tr><td>'+esc(dateLabel(row.date))+'</td><td>'+esc(row.status)+'</td><td>'+esc(row.detail)+'</td></tr>').join('')+'</tbody></table>':'<p>Nenhuma presença ou falta com data registrada nesta semana.</p>')+
+ weeklyHistoryDialog.innerHTML='<form method="dialog" style="grid-template-columns:minmax(0,1fr)"><h3 id="weeklyHistoryTitle">'+(cycle?'Histórico do pacote atual':'Presenças e faltas da semana')+'</h3><p><strong>'+esc(student.name)+'</strong></p>'+(cycle?'<p>Vigência do pacote: '+esc(dateLabel(cycle.start))+' a '+esc(dateLabel(cycle.end))+'</p>':'<p>Vigência do pacote indisponível.</p>')+'<p>Semana em conferência: '+esc(dateLabel(week.week_start))+' a '+esc(dateLabel(week.week_end))+'</p><p>Dias habituais: '+esc(weekdayLabel(student.weekly_class_days))+' · '+esc(week.missing_classes)+' possível(is) falta(s) na apuração semanal.</p>'+
+  (rows.length?'<table><thead><tr><th>Data</th><th>Situação</th><th>Detalhes</th></tr></thead><tbody>'+rows.map(row=>'<tr><td>'+esc(dateLabel(row.date))+(withinWeek(row.date)?'<br><small>Semana em conferência</small>':'')+'</td><td>'+esc(row.status)+'</td><td>'+esc(row.detail)+'</td></tr>').join('')+'</tbody></table>':'<p>Nenhuma presença ou falta com data registrada no período exibido.</p>')+
   '<div class="toolbar"><button type="submit" value="cancel" class="secondary" autofocus>Voltar</button><button type="submit" value="confirm">Confirmar falta</button></div></form>';
  weeklyHistoryDialog.returnValue='';
  return new Promise(resolve=>{
