@@ -242,7 +242,7 @@ function render(){
  const absenceBox=$('weeklyAbsenceAlerts');
  if(absenceBox){
   const pending=(data.pilates_weekly_absences||[]).filter(w=>w.status==='pending_review'&&w.missing_classes>0&&data.students.some(s=>s.id===w.student_id&&(staff?.role!=='professional'||s.responsible_professional_id===session?.user?.id))).sort((a,b)=>b.week_start.localeCompare(a.week_start));
-  absenceBox.innerHTML='<h3>Frequência semanal · '+pending.length+' pendência(s) para conferir</h3>'+(pending.length?pending.map(w=>'<div class="card" style="margin:8px 0;padding:14px"><strong>'+esc(name(w.student_id))+'</strong> · semana '+esc(w.week_start)+' a '+esc(w.week_end)+'<p>'+w.attended_classes+' de '+w.expected_classes+' aula(s) · '+w.missing_classes+' possível(is) falta(s). Confira os dias combinados e reposições antes de confirmar.</p><button type="button" data-absence-action="reviewed" data-absence-student="'+w.student_id+'" data-absence-week="'+w.week_start+'">Confirmar falta</button> <button type="button" class="secondary" data-absence-action="excused" data-absence-student="'+w.student_id+'" data-absence-week="'+w.week_start+'">Desconsiderar / justificar</button> <button type="button" class="secondary" data-view-class-history="'+esc(w.student_id)+'">Ver histórico de presença</button></div>').join(''):'<p>Nenhuma frequência pendente de conferência.</p>');
+  absenceBox.innerHTML='<h3>Frequência semanal · '+pending.length+' pendência(s) para conferir</h3>'+(pending.length?pending.map(w=>'<div class="card" style="margin:8px 0;padding:14px"><strong>'+esc(name(w.student_id))+'</strong> · semana '+esc(w.week_start)+' a '+esc(w.week_end)+'<p>'+w.attended_classes+' de '+w.expected_classes+' aula(s) · '+w.missing_classes+' possível(is) falta(s). Confira os dias combinados e reposições antes de confirmar.</p><button type="button" data-review-week-history data-absence-action="reviewed" data-absence-student="'+w.student_id+'" data-absence-week="'+w.week_start+'">Confirmar falta</button> <button type="button" class="secondary" data-absence-action="excused" data-absence-student="'+w.student_id+'" data-absence-week="'+w.week_start+'">Desconsiderar / justificar</button></div>').join(''):'<p>Nenhuma frequência pendente de conferência.</p>');
  }
  $('appointments').innerHTML=data.appointments.filter(a=>a.activity==='Fisioterapia'&&day(a.starts_at)===$('date').value).sort((a,b)=>a.starts_at.localeCompare(b.starts_at)).map(a=>`<tr><td>${new Date(a.starts_at).toLocaleTimeString('pt-BR',{timeZone:'America/Fortaleza',hour:'2-digit',minute:'2-digit'})}</td><td><button class="secondary" data-view-student="${a.student_id}">${esc(name(a.student_id))}</button></td><td>${esc(a.activity)}</td><td>${esc(data.professionals.find(p=>p.user_id===a.professional_id)?.name||'Profissional')}</td><td>${esc({scheduled:'Agendado',present:'Presente',cancelled:'Cancelado',completed:'Concluído',absent:'Falta'}[a.status])}</td><td>${a.status==='scheduled'?`<button data-present="${a.id}">Confirmar presença</button>`:'—'}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Nenhum agendamento nesta data.</td></tr>';
  const studentTableHtml=data.students.filter(s=>s.activity!=='Fisioterapia'&&s.active&&(staff?.role!=='professional'||s.responsible_professional_id===session?.user?.id)&&s.name.toLocaleLowerCase('pt-BR').includes($('search').value.trim().toLocaleLowerCase('pt-BR'))&&s.student_code.toUpperCase().includes(($('studentCodeSearch').value||'').trim().toUpperCase())).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR',{sensitivity:'base'})||a.id.localeCompare(b.id)).map(s=>`<tr><td><strong>${esc(s.student_code)}</strong></td><td>${esc(s.name)}</td><td>${esc(s.phone)}</td><td>${studentAge(s.birth_date)}</td><td>${esc(s.activity)}</td><td><button class="secondary" data-view-student="${s.id}">Ver informações</button> ${staff?.role==='admin'||(staff?.role==='professional'&&s.responsible_professional_id===staff.user_id)?`<button type="button" class="secondary" data-training-student="${s.id}">Ficha técnica</button>`:''} ${staff?.role!=='professional'?`<button data-edit-student="${s.id}">Editar</button>`:''} <button type="button" class="secondary" data-edit-weekdays="${s.id}">Dias da semana</button> ${studentPaymentButton(s)} ${staff?.role==='admin'?`<button type="button" class="secondary" data-archive-student="${s.id}" style="color:#a52828;border-color:#d6a6a6">Excluir</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Nenhum aluno disponível para seu perfil.</td></tr>';
@@ -286,9 +286,31 @@ weeklyReasonDialog.innerHTML='<form style="display:grid;gap:12px"><h3>Desconside
  '<div class="toolbar"><button type="submit">Salvar justificativa</button> <button type="button" class="secondary">Cancelar</button></div></form>';
 document.body.append(weeklyReasonDialog);
 weeklyReasonDialog.querySelector('button[type="button"]').onclick=()=>weeklyReasonDialog.close();
+const weeklyHistoryDialog=document.createElement('dialog');
+document.body.append(weeklyHistoryDialog);
+function confirmFromWeeklyHistory(student,week){
+ const dateLabel=date=>date.split('-').reverse().join('/');
+ const withinWeek=date=>date>=week.week_start&&date<=week.week_end;
+ const presences=classAttendance(student,false).filter(t=>withinWeek(day(t.occurred_at)));
+ const presenceDays=new Set(presences.map(t=>day(t.occurred_at)));
+ const absenceLabels={absent:'Falta confirmada',excused:'Falta justificada',made_up:'Falta reposta'};
+ const rows=[
+  ...presences.map(t=>({date:day(t.occurred_at),status:'Presença confirmada',detail:new Date(t.occurred_at).toLocaleTimeString('pt-BR',{timeZone:'America/Fortaleza',hour:'2-digit',minute:'2-digit'})+' · '+(t.source==='facial'?'Facial':'Manual')})),
+  ...(data.pilates_class_adjustments||[]).filter(a=>a.student_id===student.id&&withinWeek(a.class_date)&&!presenceDays.has(a.class_date)&&Object.hasOwn(absenceLabels,a.status)).map(a=>({date:a.class_date,status:absenceLabels[a.status],detail:a.note||'—'}))
+ ].sort((a,b)=>a.date.localeCompare(b.date));
+ weeklyHistoryDialog.setAttribute('aria-labelledby','weeklyHistoryTitle');
+ weeklyHistoryDialog.innerHTML='<form method="dialog"><h3 id="weeklyHistoryTitle">Presenças e faltas da semana</h3><p><strong>'+esc(student.name)+'</strong> · '+esc(dateLabel(week.week_start))+' a '+esc(dateLabel(week.week_end))+'</p><p>Dias habituais: '+esc(weekdayLabel(student.weekly_class_days))+' · '+esc(week.missing_classes)+' possível(is) falta(s) na apuração semanal.</p>'+
+  (rows.length?'<table><thead><tr><th>Data</th><th>Situação</th><th>Detalhes</th></tr></thead><tbody>'+rows.map(row=>'<tr><td>'+esc(dateLabel(row.date))+'</td><td>'+esc(row.status)+'</td><td>'+esc(row.detail)+'</td></tr>').join('')+'</tbody></table>':'<p>Nenhuma presença ou falta com data registrada nesta semana.</p>')+
+  '<div class="toolbar"><button type="submit" value="cancel" class="secondary" autofocus>Voltar</button><button type="submit" value="confirm">Confirmar falta</button></div></form>';
+ weeklyHistoryDialog.returnValue='';
+ return new Promise(resolve=>{
+  weeklyHistoryDialog.addEventListener('close',()=>resolve(weeklyHistoryDialog.returnValue==='confirm'),{once:true});
+  weeklyHistoryDialog.showModal();
+ });
+}
 const weeklyReviews=new Set();
 document.addEventListener('click',async e=>{
- const btn=e.target.closest('[data-absence-action]');if(!btn||weeklyReasonDialog.open)return;
+ const btn=e.target.closest('[data-absence-action]');if(!btn||weeklyReasonDialog.open||weeklyHistoryDialog.open)return;
  const action=btn.dataset.absenceAction,studentId=btn.dataset.absenceStudent,weekStart=btn.dataset.absenceWeek;
  const key=studentId+'|'+weekStart;
  if(weeklyReviews.has(key))return;
@@ -315,6 +337,10 @@ document.addEventListener('click',async e=>{
     weeklyReasonDialog.showModal();
    });
    if(!note)return;
+  }else if(btn.hasAttribute('data-review-week-history')){
+   const student=data.students.find(s=>s.id===studentId);
+   const week=(data.pilates_weekly_absences||[]).find(w=>w.student_id===studentId&&w.week_start===weekStart&&w.status==='pending_review');
+   if(!student||!week||!await confirmFromWeeklyHistory(student,week))return;
   }else if(!confirm('Confirmar as faltas desta semana para '+name(studentId)+'?'))return;
   btn.disabled=true;
   await api('/rest/v1/rpc/vitale_review_weekly_absence',{method:'POST',body:JSON.stringify({p_student_id:studentId,p_week_start:weekStart,p_action:action,p_note:note})});
@@ -965,9 +991,8 @@ document.addEventListener('click',e=>{
  setTimeout(async()=>{try{await popup.document.fonts.ready;}catch{}const body=popup.document.body;const px=Math.max(body.scrollHeight,body.getBoundingClientRect().height);const mm=Math.ceil(px*25.4/96)+30;const style=popup.document.getElementById('receiptPageStyle');style.textContent='@page{size:58mm '+Math.max(100,mm)+'mm;margin:0}';popup.document.title='';popup.requestAnimationFrame(()=>popup.requestAnimationFrame(()=>popup.print()));},500);
 });
 document.addEventListener('click',e=>{
- const b=e.target.closest('[data-print-classes], [data-view-class-history]');if(!b)return;
- const studentId=b.dataset.viewClassHistory??b.dataset.printClasses;
- const s=data.students.find(s=>s.id===studentId);if(!s)return;
+ const b=e.target.closest('[data-print-classes]');if(!b)return;
+ const s=data.students.find(s=>s.id===b.dataset.printClasses);if(!s)return;
  const presences=classAttendance(s,false).map(t=>({date:day(t.occurred_at),time:new Date(t.occurred_at).toLocaleTimeString('pt-BR',{timeZone:'America/Fortaleza',hour:'2-digit',minute:'2-digit'}),kind:'presence',source:t.source,professor:(data.professionals.find(p=>p.user_id===t.taught_by_professional_id)?.name||data.professionals.find(p=>p.user_id===data.appointments.find(a=>a.id===t.appointment_id)?.professional_id)?.name||(data.professionals.find(p=>p.user_id===s.responsible_professional_id)?.name||'Não informado')+' (responsável; aula não atribuída)')}));
  const adjustments=(data.pilates_class_adjustments||[]).filter(a=>a.student_id===s.id).map(a=>({date:a.class_date,kind:'absence',status:a.status,note:a.note,makeup_date:a.makeup_date}));
  const presenceDays=new Set(presences.map(t=>t.date));
@@ -983,8 +1008,7 @@ document.addEventListener('click',e=>{
  const popup=window.open('','_blank');if(!popup)return notify('Permita abrir a janela de impressão.');
  const statusLabel={absent:'Falta confirmada',excused:'Falta justificada',made_up:'Falta reposta'};
  popup.document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Histórico completo — '+esc(s.name)+'</title><style>@page{size:A4;margin:12mm}body{font:13px Arial;margin:0;color:#16372c}h1{font-size:21px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:8px;text-align:left;vertical-align:top}th{background:#eef4f0}.absence{background:#fff7e8}.summary{padding:12px;background:#f3f7f4;margin:14px 0}small{color:#555}</style></head><body><h1>Vitale · Histórico completo de aulas</h1><h2>'+esc(s.name)+' · '+esc(s.student_code||'')+'</h2><p>Presenças e faltas registradas no sistema. A presença não comprova atendimento concluído.</p><div class="summary"><strong>Presenças:</strong> '+presences.length+' · <strong>Faltas com data individual:</strong> '+absences.length+' · <strong>Faltas semanais conferidas:</strong> '+weeklyConfirmed+' · <strong>Faltas semanais pendentes:</strong> '+weeklyPending+' · <strong>Total conciliado:</strong> '+reconciled.total+' · <strong>Reposições utilizadas:</strong> '+madeUp+' de '+limit+'<p><small>Os resumos semanais não informam o dia exato. O total conciliado desconta sobreposições de faltas datadas dentro da mesma semana.</small></p></div><table><thead><tr><th>Data</th><th>Situação</th><th>Professor</th><th>Detalhes</th></tr></thead><tbody>'+unifiedRows.map(r=>r.kind==='weekly'?'<tr class="absence"><td>Semana '+esc(r.week.week_start.split('-').reverse().join('/'))+' a '+esc(r.week.week_end.split('-').reverse().join('/'))+'</td><td>'+(r.week.status==='excused'?'Falta desconsiderada':esc(r.week.missing_classes)+' falta(s) apurada(s) · '+esc(weeklyStatus[r.week.status]||r.week.status))+'</td><td>—</td><td>Resumo semanal sem data individual'+(r.week.notes?' · '+esc(r.week.notes):'')+'</td></tr>':r.kind==='presence'?'<tr><td>'+esc(r.date.split('-').reverse().join('/'))+' '+esc(r.time)+'</td><td>Presença confirmada</td><td>'+esc(r.professor)+'</td><td>'+(r.source==='facial'?'Reconhecimento facial':'Registro manual')+'</td></tr>':'<tr class="absence"><td>'+esc(r.date.split('-').reverse().join('/'))+'</td><td>'+esc(statusLabel[r.status]||r.status)+'</td><td>—</td><td>'+(r.makeup_date?'Reposta em '+esc(r.makeup_date.split('-').reverse().join('/'))+'. ':'')+esc(r.note||'')+'</td></tr>').join('')+'</tbody></table></body></html>');
- popup.document.close();popup.focus();
- if(b.hasAttribute('data-print-classes'))setTimeout(()=>popup.print(),300);
+ popup.document.close();popup.focus();setTimeout(()=>popup.print(),300);
 });
 
 document.addEventListener('click',e=>{
