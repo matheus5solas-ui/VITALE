@@ -242,7 +242,7 @@ function render(){
  const absenceBox=$('weeklyAbsenceAlerts');
  if(absenceBox){
   const pending=(data.pilates_weekly_absences||[]).filter(w=>w.status==='pending_review'&&w.missing_classes>0&&data.students.some(s=>s.id===w.student_id&&(staff?.role!=='professional'||s.responsible_professional_id===session?.user?.id))).sort((a,b)=>b.week_start.localeCompare(a.week_start));
-  absenceBox.innerHTML='<h3>Frequência semanal · '+pending.length+' pendência(s) para conferir</h3>'+(pending.length?pending.map(w=>'<div class="card" style="margin:8px 0;padding:14px"><strong>'+esc(name(w.student_id))+'</strong> · semana '+esc(w.week_start)+' a '+esc(w.week_end)+'<p>'+w.attended_classes+' de '+w.expected_classes+' aula(s) · '+w.missing_classes+' possível(is) falta(s). Confira os dias combinados e reposições antes de confirmar.</p><button type="button" data-absence-action="reviewed" data-absence-student="'+w.student_id+'" data-absence-week="'+w.week_start+'">Confirmar falta</button> <button type="button" class="secondary" data-absence-action="excused" data-absence-student="'+w.student_id+'" data-absence-week="'+w.week_start+'">Desconsiderar / justificar</button></div>').join(''):'<p>Nenhuma frequência pendente de conferência.</p>');
+  absenceBox.innerHTML='<h3>Frequência semanal · '+pending.length+' pendência(s) para conferir</h3>'+(pending.length?pending.map(w=>'<div class="card" style="margin:8px 0;padding:14px"><strong>'+esc(name(w.student_id))+'</strong> · semana '+esc(w.week_start)+' a '+esc(w.week_end)+'<p>'+w.attended_classes+' de '+w.expected_classes+' aula(s) · '+w.missing_classes+' possível(is) falta(s). Confira os dias combinados e reposições antes de confirmar.</p><button type="button" data-review-week-history data-absence-action="reviewed" data-absence-student="'+w.student_id+'" data-absence-week="'+w.week_start+'">Confirmar falta</button> <button type="button" class="secondary" data-absence-action="excused" data-absence-student="'+w.student_id+'" data-absence-week="'+w.week_start+'">Desconsiderar / justificar</button></div>').join(''):'<p>Nenhuma frequência pendente de conferência.</p>');
  }
  $('appointments').innerHTML=data.appointments.filter(a=>a.activity==='Fisioterapia'&&day(a.starts_at)===$('date').value).sort((a,b)=>a.starts_at.localeCompare(b.starts_at)).map(a=>`<tr><td>${new Date(a.starts_at).toLocaleTimeString('pt-BR',{timeZone:'America/Fortaleza',hour:'2-digit',minute:'2-digit'})}</td><td><button class="secondary" data-view-student="${a.student_id}">${esc(name(a.student_id))}</button></td><td>${esc(a.activity)}</td><td>${esc(data.professionals.find(p=>p.user_id===a.professional_id)?.name||'Profissional')}</td><td>${esc({scheduled:'Agendado',present:'Presente',cancelled:'Cancelado',completed:'Concluído',absent:'Falta'}[a.status])}</td><td>${a.status==='scheduled'?`<button data-present="${a.id}">Confirmar presença</button>`:'—'}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Nenhum agendamento nesta data.</td></tr>';
  const studentTableHtml=data.students.filter(s=>s.activity!=='Fisioterapia'&&s.active&&(staff?.role!=='professional'||s.responsible_professional_id===session?.user?.id)&&s.name.toLocaleLowerCase('pt-BR').includes($('search').value.trim().toLocaleLowerCase('pt-BR'))&&s.student_code.toUpperCase().includes(($('studentCodeSearch').value||'').trim().toUpperCase())).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR',{sensitivity:'base'})||a.id.localeCompare(b.id)).map(s=>`<tr><td><strong>${esc(s.student_code)}</strong></td><td>${esc(s.name)}</td><td>${esc(s.phone)}</td><td>${studentAge(s.birth_date)}</td><td>${esc(s.activity)}</td><td><button class="secondary" data-view-student="${s.id}">Ver informações</button> ${staff?.role==='admin'||(staff?.role==='professional'&&s.responsible_professional_id===staff.user_id)?`<button type="button" class="secondary" data-training-student="${s.id}">Ficha técnica</button>`:''} ${staff?.role!=='professional'?`<button data-edit-student="${s.id}">Editar</button>`:''} <button type="button" class="secondary" data-edit-weekdays="${s.id}">Dias da semana</button> ${studentPaymentButton(s)} ${staff?.role==='admin'?`<button type="button" class="secondary" data-archive-student="${s.id}" style="color:#a52828;border-color:#d6a6a6">Excluir</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Nenhum aluno disponível para seu perfil.</td></tr>';
@@ -286,9 +286,31 @@ weeklyReasonDialog.innerHTML='<form style="display:grid;gap:12px"><h3>Desconside
  '<div class="toolbar"><button type="submit">Salvar justificativa</button> <button type="button" class="secondary">Cancelar</button></div></form>';
 document.body.append(weeklyReasonDialog);
 weeklyReasonDialog.querySelector('button[type="button"]').onclick=()=>weeklyReasonDialog.close();
+const weeklyHistoryDialog=document.createElement('dialog');
+document.body.append(weeklyHistoryDialog);
+function confirmFromWeeklyHistory(student,week){
+ const dateLabel=date=>date.split('-').reverse().join('/');
+ const withinWeek=date=>date>=week.week_start&&date<=week.week_end;
+ const presences=classAttendance(student,false).filter(t=>withinWeek(day(t.occurred_at)));
+ const presenceDays=new Set(presences.map(t=>day(t.occurred_at)));
+ const absenceLabels={absent:'Falta confirmada',excused:'Falta justificada',made_up:'Falta reposta'};
+ const rows=[
+  ...presences.map(t=>({date:day(t.occurred_at),status:'Presença confirmada',detail:new Date(t.occurred_at).toLocaleTimeString('pt-BR',{timeZone:'America/Fortaleza',hour:'2-digit',minute:'2-digit'})+' · '+(t.source==='facial'?'Facial':'Manual')})),
+  ...(data.pilates_class_adjustments||[]).filter(a=>a.student_id===student.id&&withinWeek(a.class_date)&&!presenceDays.has(a.class_date)&&Object.hasOwn(absenceLabels,a.status)).map(a=>({date:a.class_date,status:absenceLabels[a.status],detail:a.note||'—'}))
+ ].sort((a,b)=>a.date.localeCompare(b.date));
+ weeklyHistoryDialog.setAttribute('aria-labelledby','weeklyHistoryTitle');
+ weeklyHistoryDialog.innerHTML='<form method="dialog"><h3 id="weeklyHistoryTitle">Presenças e faltas da semana</h3><p><strong>'+esc(student.name)+'</strong> · '+esc(dateLabel(week.week_start))+' a '+esc(dateLabel(week.week_end))+'</p><p>Dias habituais: '+esc(weekdayLabel(student.weekly_class_days))+' · '+esc(week.missing_classes)+' possível(is) falta(s) na apuração semanal.</p>'+
+  (rows.length?'<table><thead><tr><th>Data</th><th>Situação</th><th>Detalhes</th></tr></thead><tbody>'+rows.map(row=>'<tr><td>'+esc(dateLabel(row.date))+'</td><td>'+esc(row.status)+'</td><td>'+esc(row.detail)+'</td></tr>').join('')+'</tbody></table>':'<p>Nenhuma presença ou falta com data registrada nesta semana.</p>')+
+  '<div class="toolbar"><button type="submit" value="cancel" class="secondary" autofocus>Voltar</button><button type="submit" value="confirm">Confirmar falta</button></div></form>';
+ weeklyHistoryDialog.returnValue='';
+ return new Promise(resolve=>{
+  weeklyHistoryDialog.addEventListener('close',()=>resolve(weeklyHistoryDialog.returnValue==='confirm'),{once:true});
+  weeklyHistoryDialog.showModal();
+ });
+}
 const weeklyReviews=new Set();
 document.addEventListener('click',async e=>{
- const btn=e.target.closest('[data-absence-action]');if(!btn||weeklyReasonDialog.open)return;
+ const btn=e.target.closest('[data-absence-action]');if(!btn||weeklyReasonDialog.open||weeklyHistoryDialog.open)return;
  const action=btn.dataset.absenceAction,studentId=btn.dataset.absenceStudent,weekStart=btn.dataset.absenceWeek;
  const key=studentId+'|'+weekStart;
  if(weeklyReviews.has(key))return;
@@ -315,6 +337,10 @@ document.addEventListener('click',async e=>{
     weeklyReasonDialog.showModal();
    });
    if(!note)return;
+  }else if(btn.hasAttribute('data-review-week-history')){
+   const student=data.students.find(s=>s.id===studentId);
+   const week=(data.pilates_weekly_absences||[]).find(w=>w.student_id===studentId&&w.week_start===weekStart&&w.status==='pending_review');
+   if(!student||!week||!await confirmFromWeeklyHistory(student,week))return;
   }else if(!confirm('Confirmar as faltas desta semana para '+name(studentId)+'?'))return;
   btn.disabled=true;
   await api('/rest/v1/rpc/vitale_review_weekly_absence',{method:'POST',body:JSON.stringify({p_student_id:studentId,p_week_start:weekStart,p_action:action,p_note:note})});
