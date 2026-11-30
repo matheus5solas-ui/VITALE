@@ -301,7 +301,16 @@ function confirmFromWeeklyHistory(student,week){
   ...(data.pilates_class_adjustments||[]).filter(a=>a.student_id===student.id&&withinHistory(a.class_date)&&!presenceDays.has(a.class_date)&&Object.hasOwn(absenceLabels,a.status)).map(a=>({date:a.class_date,status:absenceLabels[a.status],detail:a.note||'—'}))
  ].sort((a,b)=>a.date.localeCompare(b.date));
  weeklyHistoryDialog.setAttribute('aria-labelledby','weeklyHistoryTitle');
- weeklyHistoryDialog.innerHTML='<form method="dialog" style="grid-template-columns:minmax(0,1fr)"><h3 id="weeklyHistoryTitle">'+(cycle?'Histórico do pacote atual':'Presenças e faltas da semana')+'</h3><p><strong>'+esc(student.name)+'</strong></p>'+(cycle?'<p>Vigência do pacote: '+esc(dateLabel(cycle.start))+' a '+esc(dateLabel(cycle.end))+'</p>':'<p>Vigência do pacote indisponível.</p>')+'<p>Semana em conferência: '+esc(dateLabel(week.week_start))+' a '+esc(dateLabel(week.week_end))+'</p><p>Dias habituais: '+esc(weekdayLabel(student.weekly_class_days))+' · '+esc(week.missing_classes)+' possível(is) falta(s) na apuração semanal.</p>'+
+ const lessonLimit=monthlyLessonLimit[student.pilates_plan];
+ const planLabel=pilatesPlanLabels[student.pilates_plan]||'Não cadastrado';
+ weeklyHistoryDialog.innerHTML='<form method="dialog" style="grid-template-columns:minmax(0,1fr)">'+
+  '<h3 id="weeklyHistoryTitle">'+(cycle?'Histórico do pacote atual':'Presenças e faltas da semana')+'</h3>'+
+  '<div><p><strong>'+esc(student.name)+'</strong></p>'+
+  '<p><strong>Pacote contratado:</strong> '+esc(planLabel)+(lessonLimit?' · '+lessonLimit+' aulas':'')+'</p>'+
+  '<p><strong>Dias habituais de aula:</strong> '+esc(weekdayLabel(student.weekly_class_days))+'</p>'+
+  (cycle?'<p>Vigência do pacote: '+esc(dateLabel(cycle.start))+' a '+esc(dateLabel(cycle.end))+'</p>':'<p>Vigência do pacote indisponível.</p>')+
+  '<p>Semana em conferência: '+esc(dateLabel(week.week_start))+' a '+esc(dateLabel(week.week_end))+
+  ' · '+esc(week.missing_classes)+' possível(is) falta(s)</p></div>'+
   (rows.length?'<table><thead><tr><th>Data</th><th>Situação</th><th>Detalhes</th></tr></thead><tbody>'+rows.map(row=>'<tr><td>'+esc(dateLabel(row.date))+(withinWeek(row.date)?'<br><small>Semana em conferência</small>':'')+'</td><td>'+esc(row.status)+'</td><td>'+esc(row.detail)+'</td></tr>').join('')+'</tbody></table>':'<p>Nenhuma presença ou falta com data registrada no período exibido.</p>')+
   '<div class="toolbar"><button type="submit" value="cancel" class="secondary" autofocus>Voltar</button><button type="submit" value="confirm">Confirmar falta</button></div></form>';
  weeklyHistoryDialog.returnValue='';
@@ -418,6 +427,13 @@ function showStudentInfo(student){
 document.addEventListener('click',e=>{const button=e.target.closest('[data-view-student]');if(!button)return;const student=data.students.find(s=>s.id===button.dataset.viewStudent);if(student)showStudentInfo(student);});
 
 const monthlyLessonLimit={monthly_1:4,monthly_2:8,monthly_3:12};
+const pilatesPlanLabels={
+ monthly_1:'Mensal · 1x por semana',
+ monthly_2:'Mensal · 2x por semana',
+ monthly_3:'Mensal · 3x por semana',
+ test_2:'Teste · 2 aulas',
+ daily:'Diária'
+};
 function addCalendarDays(iso,days){const d=new Date(iso+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
 function monthlyPackageDateMessage(minimumEnd){
  return 'O pacote mensal precisa de pelo menos 30 dias, contando o dia inicial. Vencimento mínimo: '+minimumEnd.split('-').reverse().join('/')+'.';
