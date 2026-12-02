@@ -444,6 +444,10 @@ function packageWindow(student){
  if(!start)return null;
  return {start,end:student.plan_expires_on||addCalendarDays(start,29)};
 }
+function suggestedRenewalStart(student){
+ const end=packageWindow(student)?.end;
+ return end?addCalendarDays(end,1):day(new Date());
+}
 function packageAttendances(student){
  const window=packageWindow(student);
  if(!window)return [];
@@ -779,11 +783,11 @@ function renderRenewals(){
   const status=window.end<currentDate?'Vencido':window.end===currentDate?'Vence hoje':'A vencer';
   const id=esc(student.id);
   return `<tr><td><strong>${esc(student.name)}</strong></td><td>${esc(student.responsible_professional_id?(professionals.get(student.responsible_professional_id)||'Profissional não listado'):'Sem profissional vinculado')}</td><td>Mensal · ${total/4}x por semana</td>
-  <td>${esc(window.end.split('-').reverse().join('/'))}</td><td>${remaining} de ${total}</td>
+  <td>${esc(window.end.split('-').reverse().join('/'))}</td><td>${esc(suggestedRenewalStart(student).split('-').reverse().join('/'))}</td><td>${remaining} de ${total}</td>
   <td>${status}${remaining===0?' · aulas esgotadas':''}</td>
   <td><button type="button" class="secondary" data-whatsapp-receipt="${id}">Enviar pelo WhatsApp</button>
-  ${staff?.role!=='professional'?`<button type="button" data-renew-monthly="${id}">Renovar pacote</button>`:''}</td></tr>`;
- }).join('')||'<tr><td colspan="7" class="empty">'+(month?'Nenhum pacote encontrado para os filtros selecionados.':'Selecione um mês para consultar os vencimentos.')+'</td></tr>';
+  ${staff?.role!=='professional'?`<button type="button" class="secondary" data-edit-student="${id}">Editar</button> <button type="button" data-renew-monthly="${id}">Renovar pacote</button>`:''}</td></tr>`;
+ }).join('')||'<tr><td colspan="8" class="empty">'+(month?'Nenhum pacote encontrado para os filtros selecionados.':'Selecione um mês para consultar os vencimentos.')+'</td></tr>';
 }
 function selectRenewalMonth(offset){
  const currentMonth=day(new Date()).slice(0,7);
@@ -1096,7 +1100,7 @@ document.addEventListener('click',e=>{
  const old=document.getElementById('monthlyRenewDialog');if(old)old.remove();
  const dialog=document.createElement('dialog');dialog.id='monthlyRenewDialog';
  dialog.style.cssText='width:min(92vw,520px);max-height:90vh;overflow:auto;border:1px solid #d9e5df;border-radius:16px;padding:0;box-shadow:0 22px 65px #0003;color:#163d32;background:white';
- const suggested=student.plan_expires_on?addCalendarDays(student.plan_expires_on,1):today;
+ const suggested=suggestedRenewalStart(student);
  const fmt=d=>d?d.split('-').reverse().join('/'):'Não informado';
  const canRecordPayment=staff?.role==='admin';
  const planPrice={monthly_1:100,monthly_2:160,monthly_3:190}[student.pilates_plan];
