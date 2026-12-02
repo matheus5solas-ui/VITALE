@@ -754,8 +754,21 @@ function absenceReconciliation(student,window,attendance){
 function renderRenewals(){
  const month=$('renewalMonth').value;
  const currentDate=day(new Date());
- const rows=data.students.filter(student=>student.active&&student.activity==='Pilates'&&
-  !isTestStudent(student)&&(staff?.role!=='professional'||student.responsible_professional_id===session?.user?.id))
+ const students=data.students.filter(student=>student.active&&student.activity==='Pilates'&&
+  !isTestStudent(student)&&(staff?.role!=='professional'||student.responsible_professional_id===session?.user?.id));
+ const professionals=new Map(data.professionals.map(p=>[p.user_id,p.name]));
+ const filter=$('renewalProfessional');
+ const canFilter=staff?.role==='admin'||staff?.role==='reception';
+ const selected=filter.value;
+ if(canFilter){
+  const ids=[...new Set(students.map(s=>s.responsible_professional_id).filter(Boolean))];
+  ids.sort((a,b)=>(professionals.get(a)||'').localeCompare(professionals.get(b)||'','pt-BR'));
+  filter.innerHTML='<option value="">Todos os profissionais</option><option value="unassigned">Sem profissional vinculado</option>'+
+   ids.map(id=>`<option value="${esc(id)}">${esc(professionals.get(id)||'Profissional não listado')}</option>`).join('');
+  filter.value=selected==='unassigned'||ids.includes(selected)?selected:'';
+ }
+ const rows=students.filter(s=>!canFilter||!filter.value||
+  (filter.value==='unassigned'?!s.responsible_professional_id:s.responsible_professional_id===filter.value))
   .map(student=>({student,window:packageWindow(student)}))
   .filter(({window})=>window&&window.end.slice(0,7)===month)
   .sort((a,b)=>a.window.end.localeCompare(b.window.end)||a.student.name.localeCompare(b.student.name,'pt-BR'));
@@ -765,12 +778,12 @@ function renderRenewals(){
   const remaining=Math.max(0,total-packageAttendances(student).length);
   const status=window.end<currentDate?'Vencido':window.end===currentDate?'Vence hoje':'A vencer';
   const id=esc(student.id);
-  return `<tr><td><strong>${esc(student.name)}</strong></td><td>Mensal · ${total/4}x por semana</td>
+  return `<tr><td><strong>${esc(student.name)}</strong></td><td>${esc(student.responsible_professional_id?(professionals.get(student.responsible_professional_id)||'Profissional não listado'):'Sem profissional vinculado')}</td><td>Mensal · ${total/4}x por semana</td>
   <td>${esc(window.end.split('-').reverse().join('/'))}</td><td>${remaining} de ${total}</td>
   <td>${status}${remaining===0?' · aulas esgotadas':''}</td>
   <td><button type="button" class="secondary" data-whatsapp-receipt="${id}">Enviar pelo WhatsApp</button>
   ${staff?.role!=='professional'?`<button type="button" data-renew-monthly="${id}">Renovar pacote</button>`:''}</td></tr>`;
- }).join('')||'<tr><td colspan="6" class="empty">'+(month?'Nenhum pacote atual vence neste mês.':'Selecione um mês para consultar os vencimentos.')+'</td></tr>';
+ }).join('')||'<tr><td colspan="7" class="empty">'+(month?'Nenhum pacote encontrado para os filtros selecionados.':'Selecione um mês para consultar os vencimentos.')+'</td></tr>';
 }
 function selectRenewalMonth(offset){
  const currentMonth=day(new Date()).slice(0,7);
@@ -791,6 +804,7 @@ function showRenewals(show){
 }
 $('renewalMonth').value=today.slice(0,7);
 $('renewalMonth').onchange=renderRenewals;
+$('renewalProfessional').onchange=renderRenewals;
 $('renewalCurrentMonth').onclick=()=>selectRenewalMonth(0);
 $('renewalNextMonth').onclick=()=>selectRenewalMonth(1);
 $('showClassHistory').onclick=()=>showRenewals(false);
