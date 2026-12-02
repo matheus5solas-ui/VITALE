@@ -255,7 +255,7 @@ function render(){
  $('professional').innerHTML='<option value="">Selecione</option>'+data.professionals.filter(p=>p.active).map(p=>`<option value="${p.user_id}">${esc(p.name)}</option>`).join('');
  $('appointmentStudent').value=selectedStudent;$('professional').value=selectedProfessional;renderClasses();renderFacialRoster();
 }
-document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{if(b.dataset.roles&&!b.dataset.roles.split(',').includes(staff?.role))return;try{sessionStorage.setItem(viewKey,b.dataset.view);}catch{}if(b.dataset.view==='classes')renderClasses();document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===b));['agenda','classes','students','attendance','face','finance','team','clinical','partners'].forEach(id=>$(id).classList.toggle('hidden',id!==b.dataset.view&&!(id==='attendance'&&b.dataset.view==='classes')));$('title').textContent=b.textContent;});
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{if(b.dataset.roles&&!b.dataset.roles.split(',').includes(staff?.role))return;try{sessionStorage.setItem(viewKey,b.dataset.view);}catch{}if(b.dataset.view==='classes')renderClasses();document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===b));['agenda','classes','students','attendance','face','finance','team','clinical','partners'].forEach(id=>$(id).classList.toggle('hidden',id!==b.dataset.view&&!(id==='attendance'&&b.dataset.view==='classes')));if(b.dataset.view==='classes')showRenewals(!$('classRenewals').classList.contains('hidden'));$('title').textContent=b.textContent;});
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
 $('newStudent').onclick=()=>{openStudent(null,'Pilates');};$('newPatient').onclick=()=>{openStudent(null,'Fisioterapia');};
 $('newAppointment').onclick=()=>{if(!data.students.some(s=>s.active&&s.activity==='Fisioterapia'&&!isTestStudent(s)))return notify('Cadastre um paciente de fisioterapia primeiro.');if(!data.professionals.some(p=>p.active))return notify('Cadastre os profissionais autorizados antes de agendar.');document.querySelector('[data-view=agenda]').click();showAgenda('physio');$('appointmentForm').elements.day.value=$('date').value||today;$('appointmentDialog').showModal();};
@@ -751,7 +751,53 @@ function absenceReconciliation(student,window,attendance){
  for(const w of groups.values()){const matching=individual.filter(a=>a.class_date>=w.week_start&&a.class_date<=w.week_end);matching.forEach(a=>covered.add(a.class_date));undated+=Math.max(0,Number(w.missing_classes||0)-matching.length);}
  return {individual,undated,total:individual.length+undated};
 }
+function renderRenewals(){
+ const month=$('renewalMonth').value;
+ const currentDate=day(new Date());
+ const rows=data.students.filter(student=>student.active&&student.activity==='Pilates'&&
+  !isTestStudent(student)&&(staff?.role!=='professional'||student.responsible_professional_id===session?.user?.id))
+  .map(student=>({student,window:packageWindow(student)}))
+  .filter(({window})=>window&&window.end.slice(0,7)===month)
+  .sort((a,b)=>a.window.end.localeCompare(b.window.end)||a.student.name.localeCompare(b.student.name,'pt-BR'));
+ $('renewalCount').textContent=month?rows.length+' pacote(s) com vencimento no mês.':'Selecione um mês.';
+ $('renewalRows').innerHTML=rows.map(({student,window})=>{
+  const total=monthlyLessonLimit[student.pilates_plan];
+  const remaining=Math.max(0,total-packageAttendances(student).length);
+  const status=window.end<currentDate?'Vencido':window.end===currentDate?'Vence hoje':'A vencer';
+  const id=esc(student.id);
+  return `<tr><td><strong>${esc(student.name)}</strong></td><td>Mensal · ${total/4}x por semana</td>
+  <td>${esc(window.end.split('-').reverse().join('/'))}</td><td>${remaining} de ${total}</td>
+  <td>${status}${remaining===0?' · aulas esgotadas':''}</td>
+  <td><button type="button" class="secondary" data-whatsapp-receipt="${id}">Enviar pelo WhatsApp</button>
+  ${staff?.role!=='professional'?`<button type="button" data-renew-monthly="${id}">Renovar pacote</button>`:''}</td></tr>`;
+ }).join('')||'<tr><td colspan="6" class="empty">'+(month?'Nenhum pacote atual vence neste mês.':'Selecione um mês para consultar os vencimentos.')+'</td></tr>';
+}
+function selectRenewalMonth(offset){
+ const currentMonth=day(new Date()).slice(0,7);
+ const [year,month]=currentMonth.split('-').map(Number);
+ const date=new Date(Date.UTC(year,month-1+offset,1));
+ $('renewalMonth').value=date.toISOString().slice(0,7);
+ renderRenewals();
+}
+function showRenewals(show){
+ $('classRenewals').classList.toggle('hidden',!show);
+ $('classHistory').classList.toggle('hidden',show);
+ $('attendance').classList.toggle('hidden',show);
+ for(const [id,active] of [['showClassHistory',!show],['showRenewals',show]]){
+  $(id).setAttribute('aria-pressed',String(active));
+  $(id).classList.toggle('secondary',!active);
+ }
+ if(show)renderRenewals();
+}
+$('renewalMonth').value=today.slice(0,7);
+$('renewalMonth').onchange=renderRenewals;
+$('renewalCurrentMonth').onclick=()=>selectRenewalMonth(0);
+$('renewalNextMonth').onclick=()=>selectRenewalMonth(1);
+$('showClassHistory').onclick=()=>showRenewals(false);
+$('showRenewals').onclick=()=>showRenewals(true);
+
 function renderClasses(){
+ if(!$('classRenewals').classList.contains('hidden'))renderRenewals();
  const allowed=staff?.role==='professional'?new Set(data.appointments.filter(a=>a.professional_id===session?.user?.id).map(a=>a.student_id).concat(data.students.filter(s=>s.responsible_professional_id===session?.user?.id).map(s=>s.id))):null;
  const eligible=data.students.filter(s=>(!allowed||allowed.has(s.id))&&s.active&&s.activity==='Pilates').sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
  const canFilterProfessional=staff?.role==='admin'||staff?.role==='reception';
