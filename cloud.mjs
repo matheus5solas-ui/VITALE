@@ -228,7 +228,8 @@ function render(){
  const selectedStudent=$('appointmentStudent').value,selectedProfessional=$('professional').value;
  const testStudentIds=new Set(data.students.filter(isTestStudent).map(s=>s.id));
  const activeStudents=data.students.filter(s=>s.active&&!isTestStudent(s));
- $('countStudents').textContent=activeStudents.filter(s=>s.activity==='Pilates').length;
+ $('countStudents').textContent=activeStudents.filter(s=>s.activity==='Pilates'&&
+  (staff?.role!=='professional'||s.responsible_professional_id===session?.user?.id)).length;
  $('countPhysioPatients').textContent=activeStudents.filter(s=>s.activity==='Fisioterapia').length;
  $('countAppointments').textContent=data.appointments.filter(a=>a.activity==='Fisioterapia'&&a.status!=='cancelled'&&!testStudentIds.has(a.student_id)&&day(a.starts_at)===today).length;
  $('countAttendance').textContent=data.attendance.filter(a=>!testStudentIds.has(a.student_id)&&day(a.occurred_at)===today).length;
