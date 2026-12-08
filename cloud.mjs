@@ -256,7 +256,7 @@ function render(){
  $('professional').innerHTML='<option value="">Selecione</option>'+data.professionals.filter(p=>p.active).map(p=>`<option value="${p.user_id}">${esc(p.name)}</option>`).join('');
  $('appointmentStudent').value=selectedStudent;$('professional').value=selectedProfessional;renderClasses();renderFacialRoster();
 }
-document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{if(b.dataset.roles&&!b.dataset.roles.split(',').includes(staff?.role))return;try{sessionStorage.setItem(viewKey,b.dataset.view);}catch{}if(b.dataset.view==='classes')renderClasses();document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===b));['agenda','classes','students','attendance','face','finance','team','clinical','partners'].forEach(id=>$(id).classList.toggle('hidden',id!==b.dataset.view&&!(id==='attendance'&&b.dataset.view==='classes')));if(b.dataset.view==='classes')showRenewals(!$('classRenewals').classList.contains('hidden'));$('title').textContent=b.textContent;});
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{if(b.dataset.roles&&!b.dataset.roles.split(',').includes(staff?.role))return;try{sessionStorage.setItem(viewKey,b.dataset.view);}catch{}if(b.dataset.view==='classes')renderClasses();document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===b));['agenda','classes','students','attendance','face','finance','team','clinical','partners','whatsapp'].forEach(id=>$(id).classList.toggle('hidden',id!==b.dataset.view&&!(id==='attendance'&&b.dataset.view==='classes')));if(b.dataset.view==='classes')showRenewals(!$('classRenewals').classList.contains('hidden'));$('title').textContent=b.textContent;});
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
 $('newStudent').onclick=()=>{openStudent(null,'Pilates');};$('newPatient').onclick=()=>{openStudent(null,'Fisioterapia');};
 $('newAppointment').onclick=()=>{if(!data.students.some(s=>s.active&&s.activity==='Fisioterapia'&&!isTestStudent(s)))return notify('Cadastre um paciente de fisioterapia primeiro.');if(!data.professionals.some(p=>p.active))return notify('Cadastre os profissionais autorizados antes de agendar.');document.querySelector('[data-view=agenda]').click();showAgenda('physio');$('appointmentForm').elements.day.value=$('date').value||today;$('appointmentDialog').showModal();};
@@ -975,12 +975,41 @@ $('classPatients').onclick=()=>{
  render();
 };
 $('classClearFilter').onclick=()=>{$('classSearch').value='';$('classStudentFilter').value='';$('classProfessionalFilter').value='';renderClasses();};
+function whatsappPhone(value){
+ const digits=String(value||'').replace(/\D/g,'');
+ const phone=digits.length===10||digits.length===11?'55'+digits:digits;
+ return /^55\d{10,11}$/.test(phone)?phone:'';
+}
+
+function openWhatsapp(url){
+ const whatsappTab=window.open(url,'vitale_whatsapp');
+ if(!whatsappTab)return notify('O navegador bloqueou a aba do WhatsApp. Permita pop-ups para o sistema Vitale e tente novamente.');
+ whatsappTab.focus();
+}
+
+function openWhatsappMessage(phone,message){
+ const query=new URLSearchParams({phone,text:message});
+ openWhatsapp('https://web.whatsapp.com/send?'+query);
+}
+
+$('connectWhatsapp').onclick=()=>{
+ if(staff?.role==='admin')openWhatsapp('https://web.whatsapp.com/');
+};
+
+$('whatsappTestForm').onsubmit=event=>{
+ event.preventDefault();
+ if(staff?.role!=='admin')return;
+ const form=event.currentTarget;
+ const phone=whatsappPhone(form.elements.phone.value);
+ if(!phone)return notify('Informe um telefone brasileiro válido com DDD.');
+ openWhatsappMessage(phone,form.querySelector('textarea').value);
+};
+
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-whatsapp-receipt]');if(!b)return;
  const student=data.students.find(s=>s.id===b.dataset.whatsappReceipt);if(!student)return;
- let phone=String(student.phone||'').replace(/\D/g,'');
- if(phone.length===10||phone.length===11)phone='55'+phone;
- if(!/^55\d{10,11}$/.test(phone)){window.alert('Este aluno nao possui um telefone valido com DDD. Abra Alunos e pacientes, edite o telefone e tente novamente. Nenhuma mensagem foi enviada.');return;}
+ const phone=whatsappPhone(student.phone);
+ if(!phone){window.alert('Este aluno nao possui um telefone valido com DDD. Abra Alunos e pacientes, edite o telefone e tente novamente. Nenhuma mensagem foi enviada.');return;}
  const period=packageWindow(student);
  const inPeriod=d=>!period||(d>=period.start&&d<=period.end);
  const lessons=(student.pilates_plan==='test_2'?classAttendance(student):packageAttendances(student)).slice().sort((a,b)=>a.occurred_at.localeCompare(b.occurred_at));
@@ -1022,14 +1051,7 @@ document.addEventListener('click',e=>{
   '💚 Obrigado por fazer parte da Vitale!',
   ...(total>0&&used>=total?['','','Todas as aulas do seu pacote foram realizadas. Aguardamos você na próxima aula!']:[])
  ];
- // Abre a conversa diretamente no WhatsApp Web, com o texto pronto para revisao.
- // A mensagem nao e enviada automaticamente: o atendente confirma o envio no WhatsApp Business.
- const url='https://web.whatsapp.com/send?phone='+encodeURIComponent(phone)+'&text='+encodeURIComponent(lines.join('\n'));
- // Reutiliza uma aba nomeada do WhatsApp sem substituir a tela da Vitale.
- // O nome fixo evita abrir uma nova aba para cada relatorio.
- const whatsappTab=window.open(url,'vitale_whatsapp');
- if(!whatsappTab)return notify('O navegador bloqueou a aba do WhatsApp. Permita pop-ups para o sistema Vitale e tente novamente.');
- whatsappTab.focus();
+ openWhatsappMessage(phone,lines.join('\n'));
 });
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-print-receipt]');if(!b)return;
