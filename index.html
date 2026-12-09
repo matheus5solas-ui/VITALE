@@ -44,6 +44,12 @@ body:has(#workspace.hidden){min-height:100vh;background:#e8eee7 url("data:image/
 <section id="classes" class="hidden"><div class="toolbar" role="group" aria-label="Visualização de aulas e presenças">
 <button type="button" id="showClassHistory" aria-pressed="true">Aulas e presenças</button>
 <button type="button" id="showRenewals" class="secondary" aria-pressed="false">Renovações</button>
+<select id="classPlanFilter" aria-label="Filtrar alunos por pacote de Pilates">
+<option value="">Todos os pacotes</option>
+<option value="monthly_1">1x por semana</option>
+<option value="monthly_2">2x por semana</option>
+<option value="monthly_3">3x por semana</option>
+</select>
 </div>
 <section id="classRenewals" class="card hidden" aria-labelledby="renewalsHeading">
 <h2 id="renewalsHeading">Renovações de Pilates</h2>
