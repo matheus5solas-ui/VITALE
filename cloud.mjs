@@ -800,6 +800,7 @@ function selectRenewalMonth(offset){
 function showRenewals(show){
  $('classRenewals').classList.toggle('hidden',!show);
  $('classHistory').classList.toggle('hidden',show);
+ $('classPlanFilter').classList.toggle('hidden',show);
  $('attendance').classList.toggle('hidden',show);
  for(const [id,active] of [['showClassHistory',!show],['showRenewals',show]]){
   $(id).setAttribute('aria-pressed',String(active));
@@ -818,7 +819,10 @@ $('showRenewals').onclick=()=>showRenewals(true);
 function renderClasses(){
  if(!$('classRenewals').classList.contains('hidden'))renderRenewals();
  const allowed=staff?.role==='professional'?new Set(data.appointments.filter(a=>a.professional_id===session?.user?.id).map(a=>a.student_id).concat(data.students.filter(s=>s.responsible_professional_id===session?.user?.id).map(s=>s.id))):null;
- const eligible=data.students.filter(s=>(!allowed||allowed.has(s.id))&&s.active&&s.activity==='Pilates').sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+ const planFilter=$('classPlanFilter');
+ const selectedPlan=planFilter.value;
+ const eligible=data.students.filter(s=>(!allowed||allowed.has(s.id))&&s.active&&s.activity==='Pilates'&&
+  (!selectedPlan||s.pilates_plan===selectedPlan)).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
  const canFilterProfessional=staff?.role==='admin'||staff?.role==='reception';
  const professionalFilter=$('classProfessionalFilter');
  const selectedProfessionalId=canFilterProfessional?professionalFilter.value:'';
@@ -831,7 +835,7 @@ function renderClasses(){
   const id=professionalFilter.value;
   const countable=eligible.filter(s=>!isTestStudent(s));
   const total=id?countable.filter(s=>id==='__unknown__'?s.responsible_professional_id&&!professionals.some(p=>p.user_id===s.responsible_professional_id):s.responsible_professional_id===id).length:countable.length;
-  $('classProfessionalCount').textContent=total+' aluno(s) de Pilates '+(id?'com o profissional selecionado':'ativo(s) no total');
+  $('classProfessionalCount').textContent=total+' aluno(s) de Pilates '+(id?'com o profissional selecionado':'ativo(s)')+(selectedPlan?' · '+planFilter.selectedOptions[0].textContent:id?'':' no total');
  }
  const filteredByProfessional=canFilterProfessional&&professionalFilter.value?eligible.filter(s=>professionalFilter.value==='__unknown__'?s.responsible_professional_id&&!data.professionals.some(p=>p.user_id===s.responsible_professional_id):s.responsible_professional_id===professionalFilter.value):eligible;
  const renewals=filteredByProfessional.filter(student=>{
@@ -960,6 +964,7 @@ $('teacherClassForm').onsubmit=async e=>{
 $('classSearch').oninput=renderClasses;
 $('classStudentFilter').onchange=renderClasses;
 $('classProfessionalFilter').onchange=renderClasses;
+$('classPlanFilter').onchange=renderClasses;
 function filterFisioterapia(enabled){
  const button=$('patientsOnly');
  button.setAttribute('aria-pressed',String(enabled));
@@ -974,7 +979,7 @@ $('classPatients').onclick=()=>{
  document.querySelector('[data-view="students"]').click();
  render();
 };
-$('classClearFilter').onclick=()=>{$('classSearch').value='';$('classStudentFilter').value='';$('classProfessionalFilter').value='';renderClasses();};
+$('classClearFilter').onclick=()=>{$('classSearch').value='';$('classStudentFilter').value='';$('classProfessionalFilter').value='';$('classPlanFilter').value='';renderClasses();};
 function whatsappPhone(value){
  const digits=String(value||'').replace(/\D/g,'');
  const phone=digits.length===10||digits.length===11?'55'+digits:digits;
