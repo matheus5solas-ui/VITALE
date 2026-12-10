@@ -816,6 +816,7 @@ $('renewalNextMonth').onclick=()=>selectRenewalMonth(1);
 $('showClassHistory').onclick=()=>showRenewals(false);
 $('showRenewals').onclick=()=>showRenewals(true);
 
+let classSearchQuery='';
 function renderClasses(){
  if(!$('classRenewals').classList.contains('hidden'))renderRenewals();
  const allowed=staff?.role==='professional'?new Set(data.appointments.filter(a=>a.professional_id===session?.user?.id).map(a=>a.student_id).concat(data.students.filter(s=>s.responsible_professional_id===session?.user?.id).map(s=>s.id))):null;
@@ -854,7 +855,9 @@ function renderClasses(){
  studentFilter.innerHTML='<option value="">Todos os alunos</option>'+filteredByProfessional.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+(nameCounts.get(s.name)>1?' — '+(s.plan_started_on||'sem início')+' / '+(s.plan_expires_on||'sem vencimento'):'')+'</option>').join('');
  studentFilter.value=filteredByProfessional.some(s=>s.id===previousSelection)?previousSelection:'';
  const selectedStudentId=studentFilter.value;
- const query=($('classSearch')?.value||'').trim().toLocaleLowerCase('pt-BR');
+ const search=$('classSearch');
+ if(search.value!==classSearchQuery)search.value=classSearchQuery;
+ const query=classSearchQuery.trim().toLocaleLowerCase('pt-BR');
  const rows=filteredByProfessional.filter(s=>(!selectedStudentId||s.id===selectedStudentId)&&s.name.toLocaleLowerCase('pt-BR').includes(query));
  $('classRows').innerHTML=rows.map(s=>{
  if(s.pilates_plan==='daily')return '<article class="card"><h3>'+esc(s.name)+'</h3>'+
@@ -893,7 +896,9 @@ function renderClasses(){
  const visiblePresences=Math.min(used,total);
  const dots=Array.from({length:total},(_,i)=>'<span aria-label="Aula '+(i+1)+': '+(testExhausted?'pacote esgotado':i<visiblePresences?'presença confirmada':i<visiblePresences+confirmedAbsences?'falta confirmada':'disponível')+'" style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:'+(testExhausted?'#b42318':i<visiblePresences?'#237b50':i<visiblePresences+confirmedAbsences?'#eab308':'#e0e5e3')+';color:'+(i<visiblePresences||testExhausted?'white':'#344840')+'">'+(i+1)+'</span>').join('');
  return '<article class="card" style="margin-bottom:20px"><div class="toolbar"><h3>'+esc(s.name)+'</h3>'+(staff?.role!=='professional'?'<button class="secondary" data-edit-student="'+s.id+'">Editar professor responsável</button>':'')+(staff?.role==='admin'||(staff?.role==='professional'&&s.responsible_professional_id===staff.user_id)?'<button type="button" class="secondary" data-training-student="'+s.id+'">Ficha técnica de treino</button>':'')+'<button class="secondary" data-print-classes="'+s.id+'">Histórico completo (A4)</button><button class="secondary" data-print-receipt="'+s.id+'">Imprimir comprovante</button><button type="button" class="secondary" data-whatsapp-receipt="'+s.id+'">Enviar pelo WhatsApp</button>'+(staff?.role!=='professional'&&s.pilates_plan?.startsWith('monthly_')?'<button data-renew-monthly="'+s.id+'">Renovar pacote</button>':'')+(staff?.role!=='professional'&&s.pilates_plan==='test_2'?'<button data-renew-classes="'+s.id+'">Renovar pacote de teste</button>':'')+'</div><p>Professor responsável: '+esc(data.professionals.find(p=>p.user_id===s.responsible_professional_id)?.name||'Não vinculado')+'</p>'+'<p>'+(s.pilates_plan==='test_2'?'Pacote de teste · 2 aulas · horário livre · intervalo mínimo de 30 minutos' :'Pacote mensal · '+total+' aulas · '+weeklyLimit+'x por semana'+(window?' · '+window.start+' a '+window.end :' · defina início do pacote em Editar aluno'))+'</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button type="button" class="secondary" data-daily-absence="'+s.id+'">Registrar falta</button><button type="button" class="secondary" data-manual-history="'+s.id+'">Registrar presença manual</button></div>'+'<p><strong>Reposições do pacote:</strong> '+(exhausted?'Pacote concluído · nenhuma reposição pendente':makeupUsed+' de '+makeupLimit+' utilizadas · '+pendingMakeups+' pendente(s) · '+lostAbsences+' falta(s) sem direito a reposição')+'</p>'+'<p>Dias habituais: '+esc(weekdayLabel(s.weekly_class_days))+' <button class="secondary" data-edit-weekdays="'+s.id+'">Editar dias</button></p><div style="display:flex;gap:8px;flex-wrap:wrap" role="group" aria-label="Progresso das aulas">'+dots+'</div><p style="font-weight:600;color:'+(exhausted?'#b42318':'#174c39')+'">'+(exhausted?'Pacote esgotado — todas as aulas realizadas':used+' de '+total+' aulas realizadas no pacote'+(confirmedAbsences?' · '+confirmedAbsences+' falta(s) confirmada(s)':'')+(weeklyLimit?' · '+weeklyDates.size+' nesta semana':''))+'</p>'+historySummary+'<table><thead><tr><th>Aula</th><th>Professor vinculado</th><th>Presença</th><th>Ação</th></tr></thead><tbody>'+appointments.map(a=>{const t=attendance.find(t=>t.appointment_id===a.id);return '<tr><td>'+esc(new Date(a.starts_at).toLocaleString('pt-BR',{timeZone:'America/Fortaleza'}))+'</td><td>'+esc(t?.taught_by_professional_id?data.professionals.find(p=>p.user_id===t.taught_by_professional_id)?.name:teacher(a))+'</td><td>'+(t?esc(new Date(t.occurred_at).toLocaleString('pt-BR',{timeZone:'America/Fortaleza'}))+' · '+(t.source==='facial'?'Facial':'Manual'):'Pendente')+'</td><td>'+(!t&&a.status==='scheduled'&&!exhausted&&(s.pilates_plan==='test_2'||new Date(a.starts_at)<=new Date())?'<button data-present="'+a.id+'">Marcar presença manual</button>':t&&staff?.role==='admin'?'<button class="secondary" data-edit-class-teacher="'+t.id+'">Editar professor</button> <button class="secondary" data-void-attendance="'+t.id+'">Anular presença</button>':'—')+'</td></tr>';}).join('')+attendance.filter(t=>!t.appointment_id).map(t=>'<tr><td>Aula em horário livre</td><td>'+esc(data.professionals.find(p=>p.user_id===t.taught_by_professional_id)?.name||'Professor não informado')+'</td><td>'+esc(new Date(t.occurred_at).toLocaleString('pt-BR',{timeZone:'America/Fortaleza'}))+' · '+(t.source==='facial'?'Facial':'Manual')+'</td><td>'+(staff?.role==='admin'?'<button class="secondary" data-edit-class-teacher="'+t.id+'">Editar professor</button> <button class="secondary" data-void-attendance="'+t.id+'">Anular presença</button>':'—')+'</td></tr>').join('')+cycleAdjustments.filter(a=>['absent','excused','made_up'].includes(a.status)).filter(a=>!attendance.some(t=>day(t.occurred_at)===a.class_date)).map(a=>'<tr style="background:#fff7e8"><td>'+esc(a.class_date.split('-').reverse().join('/'))+'</td><td>—</td><td>'+esc(({absent:'Falta confirmada',excused:'Falta justificada',made_up:'Aula reposta'})[a.status]||a.status)+(a.note?' · '+esc(a.note):'')+'</td><td><button type="button" class="secondary" data-edit-daily-absence="'+s.id+'" data-absence-date="'+esc(a.class_date)+'">Editar falta</button></td></tr>').join('')+ (data.pilates_weekly_absences||[]).filter(w=>w.student_id===s.id&&w.missing_classes>0&&(!window||w.week_start<=window.end&&w.week_end>=window.start)).map(w=>'<tr style="background:#fff7e8"><td>Semana '+esc(w.week_start.split('-').reverse().join('/'))+' a '+esc(w.week_end.split('-').reverse().join('/'))+'</td><td>—</td><td>'+(w.status==='excused'?'Falta desconsiderada':esc(w.missing_classes)+' falta(s) sem dia informado · '+esc(({reviewed:'Conferida',pending_review:'Aguardando conferência'})[w.status]||w.status))+(w.notes?' · '+esc(w.notes):'')+'</td><td><button type="button" class="secondary" data-absence-action="excused" data-absence-student="'+esc(s.id)+'" data-absence-week="'+esc(w.week_start)+'">Justificar / editar motivo</button>'+(w.status==='excused'?' <button type="button" class="secondary" data-absence-action="reviewed" data-absence-student="'+esc(s.id)+'" data-absence-week="'+esc(w.week_start)+'">Voltar a contar falta</button>':'')+'</td></tr>').join('')+'</tbody></table>'+(data.attendance_voids||[]).filter(v=>v.student_id===s.id).map(v=>{const t=data.attendance.find(a=>a.id===v.attendance_id);return '<p><small>Presença anulada (não consome aula): '+esc(t?new Date(t.occurred_at).toLocaleString('pt-BR',{timeZone:'America/Fortaleza'}):v.attendance_id)+' · Motivo: '+esc(v.reason)+'</small></p>';}).join('')+(!appointments.length&&!attendance.length?'<p>Nenhuma presença ou aula agendada.</p>':'')+'</article>';
- }).join('')||'<p>Nenhum aluno de Pilates disponível.</p>';
+ }).join('')||(eligible.length||selectedPlan
+  ?'<p>Nenhum aluno de Pilates corresponde aos filtros selecionados.</p>'
+  :'<p>Nenhum aluno de Pilates disponível.</p>');
 }
 document.addEventListener('click',async e=>{
  const button=e.target.closest('[data-void-attendance]');if(!button||button.disabled)return;
@@ -961,7 +966,13 @@ $('teacherClassForm').onsubmit=async e=>{
   await reload();notify('Professor da aula atualizado.');
  }catch(error){notify(error.message);}finally{save.disabled=false;}
 };
-$('classSearch').oninput=renderClasses;
+$('classSearch').oninput=event=>{
+ classSearchQuery=event.currentTarget.value;
+ renderClasses();
+};
+window.addEventListener('pageshow',()=>{
+ if(!$('classes').classList.contains('hidden'))renderClasses();
+});
 $('classStudentFilter').onchange=renderClasses;
 $('classProfessionalFilter').onchange=renderClasses;
 $('classPlanFilter').onchange=renderClasses;
@@ -979,7 +990,11 @@ $('classPatients').onclick=()=>{
  document.querySelector('[data-view="students"]').click();
  render();
 };
-$('classClearFilter').onclick=()=>{$('classSearch').value='';$('classStudentFilter').value='';$('classProfessionalFilter').value='';$('classPlanFilter').value='';renderClasses();};
+$('classClearFilter').onclick=()=>{
+ classSearchQuery='';
+ for(const id of ['classStudentFilter','classProfessionalFilter','classPlanFilter'])$(id).value='';
+ renderClasses();
+};
 function whatsappPhone(value){
  const digits=String(value||'').replace(/\D/g,'');
  const phone=digits.length===10||digits.length===11?'55'+digits:digits;
