@@ -16,7 +16,11 @@ async function load(){const version=++loadVersion,role=currentStaff()?.role;if(!
 const tables=role==='admin'?Object.keys(rows):role==='professional'?['clinical_records']:[];
 try{const values=await Promise.all(tables.map(t=>allRows(t,`${t==='partner_connections'?'partner':'created_at'}.desc`,t==='team_members'?'id,name,email,username,role,registration,active,user_id,created_at,invited_at,invite_expires_at,accepted_at':'*')));if(version!==loadVersion||role!==currentStaff()?.role)return;rows={ledger:[],team_members:[],clinical_records:[],partner_connections:[]};tables.forEach((t,i)=>rows[t]=values[i]);render();}catch(e){notify(e.message);}}
 window.addEventListener('vitale:refresh',load);
+function paymentActivity(payment, registeredActivity){
+ return payment.service_type||registeredActivity;
+}
 function physioMonthlyTotals(data, clinicalRecords, ledger){
+ const activities=new Map(data.students.map(student=>[student.id,student.activity]));
  const patientIds=new Set(data.students.filter(student=>student.activity==='Fisioterapia').map(student=>student.id));
  const months=new Map();
  function count(date,studentId,type){
@@ -39,7 +43,7 @@ function physioMonthlyTotals(data, clinicalRecords, ledger){
   }
  }
  for(const payment of ledger){
-  if(payment.kind==='income'&&(!payment.settlement_status||payment.settlement_status==='received')&&patientIds.has(payment.student_id)){
+  if(payment.kind==='income'&&(!payment.settlement_status||payment.settlement_status==='received')&&paymentActivity(payment,activities.get(payment.student_id))==='Fisioterapia'){
    count(payment.competence_month||payment.paid_on,payment.student_id,'paid');
   }
  }
@@ -71,7 +75,7 @@ function renderRevenueBreakdown(entries, students){
  let total=0;
  for(const entry of entries){
   if(entry.kind!=='income'||(entry.settlement_status||'received')!=='received')continue;
-  const activity=activities.get(entry.student_id);
+  const activity=paymentActivity(entry,activities.get(entry.student_id));
   const source=otherIncomeCategories.has(entry.category)?entry.category:
    activity==='Pilates'||activity==='Fisioterapia'?activity:'unclassified';
   const cents=Math.round(Number(entry.amount)*100);
@@ -101,10 +105,10 @@ renderPhysioMonthlyHistory({
 const options='<option value="">Selecione</option>'+d.students.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');$('paymentStudent').innerHTML=options;$('clinicalStudent').innerHTML=options;
 const activity=$('ledgerActivity').value;
 const otherIncome=otherIncomeCategories.has(activity);
-const matchingStudents=new Set(d.students.filter(student=>student.activity===activity).map(student=>student.id));
+const activities=new Map(d.students.map(student=>[student.id,student.activity]));
 const monthEntries=rows.ledger.filter(r=>(r.competence_month||r.paid_on).startsWith($('financeMonth').value)&&r.settlement_status!=='cancelled'&&!testStudentIds.has(r.student_id));
 renderRevenueBreakdown(monthEntries,d.students);
-const list=monthEntries.filter(r=>!activity||(r.kind==='income'&&(otherIncome?r.category===activity:matchingStudents.has(r.student_id))));
+const list=monthEntries.filter(r=>!activity||(r.kind==='income'&&(otherIncome?r.category===activity:paymentActivity(r,activities.get(r.student_id))===activity)));
 $('costChart').classList.toggle('hidden',Boolean(activity)||role!=='admin');
 const total=(kind,status='received')=>list.filter(r=>r.kind===kind&&(r.settlement_status||'received')===status).reduce((sum,r)=>sum+Number(r.amount),0);
 $('financeSummary').innerHTML=`<div class="card">Recebimentos${activity?' de '+esc(otherIncomeCategories.get(activity)??activity):''}<b>${money(total('income'))}</b></div>`+(role==='admin'&&!activity?`<div class="card">Despesas pagas<b>${money(total('expense'))}</b></div><div class="card">Despesas em aberto<b>${money(total('expense','pending'))}</b></div><div class="card">Saldo do mês<b>${money(total('income')-total('expense'))}</b></div>`:'');
@@ -145,8 +149,9 @@ function renderLedger(entries,students,role){
    '<br><small>Competência '+esc(r.competence_month.slice(0,7).split('-').reverse().join('/'))+'</small>':'';
   const description='<td>'+esc(r.description)+'<br><small>'+status+'</small>'+competence+'</td>';
   const person=names.get(r.student_id);
+  const service=paymentActivity(r,person?.activity);
   const detail=expense?description+'<td>'+esc(categoryLabels.get(r.category)??r.category)+'</td>':
-   '<td>'+esc(otherIncomeCategories.get(r.category)||person?.name||'—')+(person?.activity?'<br><small>'+esc(person.activity)+'</small>':'')+'</td>'+description;
+   '<td>'+esc(otherIncomeCategories.get(r.category)||person?.name||'—')+(service?'<br><small>'+esc(service)+'</small>':'')+'</td>'+description;
   const settle=role==='admin'&&expense&&pending?
    '<br><button type="button" class="secondary" data-settle-expense="'+esc(r.id)+'">Registrar pagamento</button>':'';
   return '<tr><td>'+(expense&&pending?'Vence em ':'')+formatDate(date(r))+'</td>'+detail+
@@ -199,7 +204,10 @@ function updateLedgerFields(){
  $('paymentStudent').disabled=!linkedPayment;
  $('paymentStudent').required=linkedPayment;
  const patient=linkedPayment&&currentData().students.find(student=>student.id===$('paymentStudent').value);
- const physio=kind==='income'&&patient?.activity==='Fisioterapia';
+ const service=ledgerForm.elements.service_type;
+ $('paymentServiceLabel').classList.toggle('hidden',!linkedPayment);
+ service.disabled=!linkedPayment;
+ const physio=linkedPayment&&(service.value||patient?.activity)==='Fisioterapia';
  const card=kind==='income'&&ledgerForm.elements.method.value==='Cartão';
  for(const [label,field,visible] of [
   ['physioModeLabel',ledgerForm.elements.physio_mode,physio],
@@ -255,6 +263,7 @@ function openLedger(k,patient=null,expense=null){
  $('ledgerDialog').showModal();
 }
 $('paymentStudent').onchange=updateLedgerFields;
+ledgerForm.elements.service_type.onchange=updateLedgerFields;
 incomeCategory.onchange=updateLedgerFields;
 ledgerForm.elements.method.onchange=updateLedgerFields;
 ledgerForm.elements.settlement_status.onchange=updateLedgerFields;
@@ -267,22 +276,19 @@ document.addEventListener('click',event=>{
 document.addEventListener('click',event=>{
  const button=event.target.closest('[data-student-payment]');
  if(!button||currentStaff()?.role!=='admin')return;
- const linkedPayment=kind==='income'&&incomeCategory.value==='pagamento';
- $('paymentStudentLabel').classList.toggle('hidden',!linkedPayment);
- $('paymentStudent').disabled=!linkedPayment;
- $('paymentStudent').required=linkedPayment;
- const patient=linkedPayment&&currentData().students.find(student=>student.id===button.dataset.studentPayment&&student.active);
+ const patient=currentData().students.find(student=>student.id===button.dataset.studentPayment&&student.active);
  if(!patient)return;
  button.closest('dialog')?.close();
  openLedger('income',patient);
 });
 $('newPayment').onclick=()=>openLedger('income');$('newExpense').onclick=()=>openLedger('expense');$('newTeam').onclick=()=>{$('teamForm').reset();$('teamForm').elements.username.readOnly=false;$('teamForm').elements.password.required=true;$('teamDialog').showModal();};$('newClinical').onclick=()=>{$('clinicalForm').elements.recorded_on.value=today;$('clinicalDialog').showModal();};
 async function submit(form,action,dialog,message){form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector('button');button.disabled=true;try{await action(Object.fromEntries(new FormData(form)));await load();if(dialog)$(dialog).close();form.reset();notify(message);}catch(e){notify(e.message);}finally{button.disabled=false;}};}
-submit(ledgerForm,async ({income_category,physio_mode,physio_sessions,installments,competence_month,settlement_due_on,settlement_status,...d})=>{
+submit(ledgerForm,async ({income_category,service_type,physio_mode,physio_sessions,installments,competence_month,settlement_due_on,settlement_status,...d})=>{
  const detail=physio_mode?`Fisioterapia · ${physio_mode} · ${physio_sessions} sessão(ões)`:'';
  const description=[detail,d.description.trim()].filter(Boolean).join(' · ');
  const payload={...d,description,kind,amount:Number(d.amount),installments:Number(installments||1),
   student_id:kind==='income'&&income_category==='pagamento'?d.student_id:null,category:kind==='income'?income_category:d.category,competence_month:competence_month+'-01'};
+ if(payload.student_id&&service_type)payload.service_type=service_type;
  if(kind==='expense'){
   Object.assign(payload,{settlement_due_on:settlement_due_on||null,settlement_status,
    paid_on:settlement_status==='pending'?settlement_due_on:d.paid_on,
