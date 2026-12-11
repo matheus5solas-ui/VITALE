@@ -787,7 +787,7 @@ function renderRenewals(){
   <td>${esc(window.end.split('-').reverse().join('/'))}</td><td>${esc(suggestedRenewalStart(student).split('-').reverse().join('/'))}</td><td>${remaining} de ${total}</td>
   <td>${status}${remaining===0?' · aulas esgotadas':''}</td>
   <td><button type="button" class="secondary" data-whatsapp-receipt="${id}">Enviar pelo WhatsApp</button>
-  ${staff?.role!=='professional'?`<button type="button" class="secondary" data-edit-student="${id}">Editar</button> <button type="button" data-renew-monthly="${id}">Renovar pacote</button>`:''}</td></tr>`;
+  ${staff?.role!=='professional'?`<button type="button" class="secondary" data-edit-student="${id}">Editar</button> <button type="button" data-renew-monthly="${id}">Renovar pacote</button>${editPilatesRenewalButton(student)}`:''}</td></tr>`;
  }).join('')||'<tr><td colspan="8" class="empty">'+(month?'Nenhum pacote encontrado para os filtros selecionados.':'Selecione um mês para consultar os vencimentos.')+'</td></tr>';
 }
 function selectRenewalMonth(offset){
@@ -895,7 +895,7 @@ function renderClasses(){
  const testExhausted=exhausted;
  const visiblePresences=Math.min(used,total);
  const dots=Array.from({length:total},(_,i)=>'<span aria-label="Aula '+(i+1)+': '+(testExhausted?'pacote esgotado':i<visiblePresences?'presença confirmada':i<visiblePresences+confirmedAbsences?'falta confirmada':'disponível')+'" style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:'+(testExhausted?'#b42318':i<visiblePresences?'#237b50':i<visiblePresences+confirmedAbsences?'#eab308':'#e0e5e3')+';color:'+(i<visiblePresences||testExhausted?'white':'#344840')+'">'+(i+1)+'</span>').join('');
- return '<article class="card" style="margin-bottom:20px"><div class="toolbar"><h3>'+esc(s.name)+'</h3>'+(staff?.role!=='professional'?'<button class="secondary" data-edit-student="'+s.id+'">Editar professor responsável</button>':'')+(staff?.role==='admin'||(staff?.role==='professional'&&s.responsible_professional_id===staff.user_id)?'<button type="button" class="secondary" data-training-student="'+s.id+'">Ficha técnica de treino</button>':'')+'<button class="secondary" data-print-classes="'+s.id+'">Histórico completo (A4)</button><button class="secondary" data-print-receipt="'+s.id+'">Imprimir comprovante</button><button type="button" class="secondary" data-whatsapp-receipt="'+s.id+'">Enviar pelo WhatsApp</button>'+(staff?.role!=='professional'&&s.pilates_plan?.startsWith('monthly_')?'<button data-renew-monthly="'+s.id+'">Renovar pacote</button>':'')+(staff?.role!=='professional'&&s.pilates_plan==='test_2'?'<button data-renew-classes="'+s.id+'">Renovar pacote de teste</button>':'')+'</div><p>Professor responsável: '+esc(data.professionals.find(p=>p.user_id===s.responsible_professional_id)?.name||'Não vinculado')+'</p>'+'<p>'+(s.pilates_plan==='test_2'?'Pacote de teste · 2 aulas · horário livre · intervalo mínimo de 30 minutos' :'Pacote mensal · '+total+' aulas · '+weeklyLimit+'x por semana'+(window?' · '+window.start+' a '+window.end :' · defina início do pacote em Editar aluno'))+'</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button type="button" class="secondary" data-daily-absence="'+s.id+'">Registrar falta</button><button type="button" class="secondary" data-manual-history="'+s.id+'">Registrar presença manual</button></div>'+'<p><strong>Reposições do pacote:</strong> '+(exhausted?'Pacote concluído · nenhuma reposição pendente':makeupUsed+' de '+makeupLimit+' utilizadas · '+pendingMakeups+' pendente(s) · '+lostAbsences+' falta(s) sem direito a reposição')+'</p>'+'<p>Dias habituais: '+esc(weekdayLabel(s.weekly_class_days))+' <button class="secondary" data-edit-weekdays="'+s.id+'">Editar dias</button></p><div style="display:flex;gap:8px;flex-wrap:wrap" role="group" aria-label="Progresso das aulas">'+dots+'</div><p style="font-weight:600;color:'+(exhausted?'#b42318':'#174c39')+'">'+(exhausted?'Pacote esgotado — todas as aulas realizadas':used+' de '+total+' aulas realizadas no pacote'+(confirmedAbsences?' · '+confirmedAbsences+' falta(s) confirmada(s)':'')+(weeklyLimit?' · '+weeklyDates.size+' nesta semana':''))+'</p>'+historySummary+'<table><thead><tr><th>Aula</th><th>Professor vinculado</th><th>Presença</th><th>Ação</th></tr></thead><tbody>'+appointments.map(a=>{const t=attendance.find(t=>t.appointment_id===a.id);return '<tr><td>'+esc(new Date(a.starts_at).toLocaleString('pt-BR',{timeZone:'America/Fortaleza'}))+'</td><td>'+esc(t?.taught_by_professional_id?data.professionals.find(p=>p.user_id===t.taught_by_professional_id)?.name:teacher(a))+'</td><td>'+(t?esc(new Date(t.occurred_at).toLocaleString('pt-BR',{timeZone:'America/Fortaleza'}))+' · '+(t.source==='facial'?'Facial':'Manual'):'Pendente')+'</td><td>'+(!t&&a.status==='scheduled'&&!exhausted&&(s.pilates_plan==='test_2'||new Date(a.starts_at)<=new Date())?'<button data-present="'+a.id+'">Marcar presença manual</button>':t&&staff?.role==='admin'?'<button class="secondary" data-edit-class-teacher="'+t.id+'">Editar professor</button> <button class="secondary" data-void-attendance="'+t.id+'">Anular presença</button>':'—')+'</td></tr>';}).join('')+attendance.filter(t=>!t.appointment_id).map(t=>'<tr><td>Aula em horário livre</td><td>'+esc(data.professionals.find(p=>p.user_id===t.taught_by_professional_id)?.name||'Professor não informado')+'</td><td>'+esc(new Date(t.occurred_at).toLocaleString('pt-BR',{timeZone:'America/Fortaleza'}))+' · '+(t.source==='facial'?'Facial':'Manual')+'</td><td>'+(staff?.role==='admin'?'<button class="secondary" data-edit-class-teacher="'+t.id+'">Editar professor</button> <button class="secondary" data-void-attendance="'+t.id+'">Anular presença</button>':'—')+'</td></tr>').join('')+cycleAdjustments.filter(a=>['absent','excused','made_up'].includes(a.status)).filter(a=>!attendance.some(t=>day(t.occurred_at)===a.class_date)).map(a=>'<tr style="background:#fff7e8"><td>'+esc(a.class_date.split('-').reverse().join('/'))+'</td><td>—</td><td>'+esc(({absent:'Falta confirmada',excused:'Falta justificada',made_up:'Aula reposta'})[a.status]||a.status)+(a.note?' · '+esc(a.note):'')+'</td><td><button type="button" class="secondary" data-edit-daily-absence="'+s.id+'" data-absence-date="'+esc(a.class_date)+'">Editar falta</button></td></tr>').join('')+ (data.pilates_weekly_absences||[]).filter(w=>w.student_id===s.id&&w.missing_classes>0&&(!window||w.week_start<=window.end&&w.week_end>=window.start)).map(w=>'<tr style="background:#fff7e8"><td>Semana '+esc(w.week_start.split('-').reverse().join('/'))+' a '+esc(w.week_end.split('-').reverse().join('/'))+'</td><td>—</td><td>'+(w.status==='excused'?'Falta desconsiderada':esc(w.missing_classes)+' falta(s) sem dia informado · '+esc(({reviewed:'Conferida',pending_review:'Aguardando conferência'})[w.status]||w.status))+(w.notes?' · '+esc(w.notes):'')+'</td><td><button type="button" class="secondary" data-absence-action="excused" data-absence-student="'+esc(s.id)+'" data-absence-week="'+esc(w.week_start)+'">Justificar / editar motivo</button>'+(w.status==='excused'?' <button type="button" class="secondary" data-absence-action="reviewed" data-absence-student="'+esc(s.id)+'" data-absence-week="'+esc(w.week_start)+'">Voltar a contar falta</button>':'')+'</td></tr>').join('')+'</tbody></table>'+(data.attendance_voids||[]).filter(v=>v.student_id===s.id).map(v=>{const t=data.attendance.find(a=>a.id===v.attendance_id);return '<p><small>Presença anulada (não consome aula): '+esc(t?new Date(t.occurred_at).toLocaleString('pt-BR',{timeZone:'America/Fortaleza'}):v.attendance_id)+' · Motivo: '+esc(v.reason)+'</small></p>';}).join('')+(!appointments.length&&!attendance.length?'<p>Nenhuma presença ou aula agendada.</p>':'')+'</article>';
+ return '<article class="card" style="margin-bottom:20px"><div class="toolbar"><h3>'+esc(s.name)+'</h3>'+(staff?.role!=='professional'?'<button class="secondary" data-edit-student="'+s.id+'">Editar professor responsável</button>':'')+(staff?.role==='admin'||(staff?.role==='professional'&&s.responsible_professional_id===staff.user_id)?'<button type="button" class="secondary" data-training-student="'+s.id+'">Ficha técnica de treino</button>':'')+'<button class="secondary" data-print-classes="'+s.id+'">Histórico completo (A4)</button><button class="secondary" data-print-receipt="'+s.id+'">Imprimir comprovante</button><button type="button" class="secondary" data-whatsapp-receipt="'+s.id+'">Enviar pelo WhatsApp</button>'+(staff?.role!=='professional'&&s.pilates_plan?.startsWith('monthly_')?'<button data-renew-monthly="'+s.id+'">Renovar pacote</button>'+editPilatesRenewalButton(s):'')+(staff?.role!=='professional'&&s.pilates_plan==='test_2'?'<button data-renew-classes="'+s.id+'">Renovar pacote de teste</button>':'')+'</div><p>Professor responsável: '+esc(data.professionals.find(p=>p.user_id===s.responsible_professional_id)?.name||'Não vinculado')+'</p>'+'<p>'+(s.pilates_plan==='test_2'?'Pacote de teste · 2 aulas · horário livre · intervalo mínimo de 30 minutos' :'Pacote mensal · '+total+' aulas · '+weeklyLimit+'x por semana'+(window?' · '+window.start+' a '+window.end :' · defina início do pacote em Editar aluno'))+'</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button type="button" class="secondary" data-daily-absence="'+s.id+'">Registrar falta</button><button type="button" class="secondary" data-manual-history="'+s.id+'">Registrar presença manual</button></div>'+'<p><strong>Reposições do pacote:</strong> '+(exhausted?'Pacote concluído · nenhuma reposição pendente':makeupUsed+' de '+makeupLimit+' utilizadas · '+pendingMakeups+' pendente(s) · '+lostAbsences+' falta(s) sem direito a reposição')+'</p>'+'<p>Dias habituais: '+esc(weekdayLabel(s.weekly_class_days))+' <button class="secondary" data-edit-weekdays="'+s.id+'">Editar dias</button></p><div style="display:flex;gap:8px;flex-wrap:wrap" role="group" aria-label="Progresso das aulas">'+dots+'</div><p style="font-weight:600;color:'+(exhausted?'#b42318':'#174c39')+'">'+(exhausted?'Pacote esgotado — todas as aulas realizadas':used+' de '+total+' aulas realizadas no pacote'+(confirmedAbsences?' · '+confirmedAbsences+' falta(s) confirmada(s)':'')+(weeklyLimit?' · '+weeklyDates.size+' nesta semana':''))+'</p>'+historySummary+'<table><thead><tr><th>Aula</th><th>Professor vinculado</th><th>Presença</th><th>Ação</th></tr></thead><tbody>'+appointments.map(a=>{const t=attendance.find(t=>t.appointment_id===a.id);return '<tr><td>'+esc(new Date(a.starts_at).toLocaleString('pt-BR',{timeZone:'America/Fortaleza'}))+'</td><td>'+esc(t?.taught_by_professional_id?data.professionals.find(p=>p.user_id===t.taught_by_professional_id)?.name:teacher(a))+'</td><td>'+(t?esc(new Date(t.occurred_at).toLocaleString('pt-BR',{timeZone:'America/Fortaleza'}))+' · '+(t.source==='facial'?'Facial':'Manual'):'Pendente')+'</td><td>'+(!t&&a.status==='scheduled'&&!exhausted&&(s.pilates_plan==='test_2'||new Date(a.starts_at)<=new Date())?'<button data-present="'+a.id+'">Marcar presença manual</button>':t&&staff?.role==='admin'?'<button class="secondary" data-edit-class-teacher="'+t.id+'">Editar professor</button> <button class="secondary" data-void-attendance="'+t.id+'">Anular presença</button>':'—')+'</td></tr>';}).join('')+attendance.filter(t=>!t.appointment_id).map(t=>'<tr><td>Aula em horário livre</td><td>'+esc(data.professionals.find(p=>p.user_id===t.taught_by_professional_id)?.name||'Professor não informado')+'</td><td>'+esc(new Date(t.occurred_at).toLocaleString('pt-BR',{timeZone:'America/Fortaleza'}))+' · '+(t.source==='facial'?'Facial':'Manual')+'</td><td>'+(staff?.role==='admin'?'<button class="secondary" data-edit-class-teacher="'+t.id+'">Editar professor</button> <button class="secondary" data-void-attendance="'+t.id+'">Anular presença</button>':'—')+'</td></tr>').join('')+cycleAdjustments.filter(a=>['absent','excused','made_up'].includes(a.status)).filter(a=>!attendance.some(t=>day(t.occurred_at)===a.class_date)).map(a=>'<tr style="background:#fff7e8"><td>'+esc(a.class_date.split('-').reverse().join('/'))+'</td><td>—</td><td>'+esc(({absent:'Falta confirmada',excused:'Falta justificada',made_up:'Aula reposta'})[a.status]||a.status)+(a.note?' · '+esc(a.note):'')+'</td><td><button type="button" class="secondary" data-edit-daily-absence="'+s.id+'" data-absence-date="'+esc(a.class_date)+'">Editar falta</button></td></tr>').join('')+ (data.pilates_weekly_absences||[]).filter(w=>w.student_id===s.id&&w.missing_classes>0&&(!window||w.week_start<=window.end&&w.week_end>=window.start)).map(w=>'<tr style="background:#fff7e8"><td>Semana '+esc(w.week_start.split('-').reverse().join('/'))+' a '+esc(w.week_end.split('-').reverse().join('/'))+'</td><td>—</td><td>'+(w.status==='excused'?'Falta desconsiderada':esc(w.missing_classes)+' falta(s) sem dia informado · '+esc(({reviewed:'Conferida',pending_review:'Aguardando conferência'})[w.status]||w.status))+(w.notes?' · '+esc(w.notes):'')+'</td><td><button type="button" class="secondary" data-absence-action="excused" data-absence-student="'+esc(s.id)+'" data-absence-week="'+esc(w.week_start)+'">Justificar / editar motivo</button>'+(w.status==='excused'?' <button type="button" class="secondary" data-absence-action="reviewed" data-absence-student="'+esc(s.id)+'" data-absence-week="'+esc(w.week_start)+'">Voltar a contar falta</button>':'')+'</td></tr>').join('')+'</tbody></table>'+(data.attendance_voids||[]).filter(v=>v.student_id===s.id).map(v=>{const t=data.attendance.find(a=>a.id===v.attendance_id);return '<p><small>Presença anulada (não consome aula): '+esc(t?new Date(t.occurred_at).toLocaleString('pt-BR',{timeZone:'America/Fortaleza'}):v.attendance_id)+' · Motivo: '+esc(v.reason)+'</small></p>';}).join('')+(!appointments.length&&!attendance.length?'<p>Nenhuma presença ou aula agendada.</p>':'')+'</article>';
  }).join('')||(eligible.length||selectedPlan
   ?'<p>Nenhum aluno de Pilates corresponde aos filtros selecionados.</p>'
   :'<p>Nenhum aluno de Pilates disponível.</p>');
@@ -1136,85 +1136,116 @@ document.addEventListener('click',e=>{
  popup.document.close();popup.focus();setTimeout(()=>popup.print(),300);
 });
 
-document.addEventListener('click',e=>{
- const b=e.target.closest('[data-renew-monthly]');if(!b||staff?.role==='professional')return;
- const student=data.students.find(s=>s.id===b.dataset.renewMonthly);
+function editPilatesRenewalButton(student){
+ return staff?.role==='admin'&&student.plan_started_on&&student.plan_expires_on
+  ?' <button type="button" class="secondary" data-edit-renewal="'+esc(student.id)+'">Editar lançamento</button>':'';
+}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-renew-monthly],[data-edit-renewal]');
+ if(!b||b.disabled||staff?.role==='professional')return;
+ const editing=b.hasAttribute('data-edit-renewal');
+ if(editing&&staff?.role!=='admin')return;
+ const student=data.students.find(s=>s.id===(editing?b.dataset.editRenewal:b.dataset.renewMonthly));
  if(!student||!student.pilates_plan?.startsWith('monthly_'))return;
+ const fmt=d=>d?d.split('-').reverse().join('/'):'Não informado';
+ let payment=null;
+ if(editing){
+  b.disabled=true;
+  try{
+   const params=new URLSearchParams({
+    select:'id,amount,method,paid_on,installments,competence_month',student_id:'eq.'+student.id,
+    kind:'eq.income',category:'eq.pagamento',limit:'2',
+    description:'eq.Renovação de Pilates · '+fmt(student.plan_started_on)+' a '+fmt(student.plan_expires_on)
+   });
+   const matches=await api('/rest/v1/ledger?'+params);
+   if(matches.length!==1){
+    return notify(matches.length?'Há mais de um lançamento para essa vigência. Confira no Financeiro.':'Não há um pagamento de renovação vinculado a essa vigência. Confira no Financeiro.');
+   }
+   payment=matches[0];
+  }catch(err){return notify('Não foi possível consultar o lançamento: '+err.message);}
+  finally{b.disabled=false;}
+ }
  const old=document.getElementById('monthlyRenewDialog');if(old)old.remove();
  const dialog=document.createElement('dialog');dialog.id='monthlyRenewDialog';
  dialog.style.cssText='width:min(92vw,520px);max-height:90vh;overflow:auto;border:1px solid #d9e5df;border-radius:16px;padding:0;box-shadow:0 22px 65px #0003;color:#163d32;background:white';
- const suggested=suggestedRenewalStart(student);
- const fmt=d=>d?d.split('-').reverse().join('/'):'Não informado';
+ const suggested=editing?student.plan_started_on:suggestedRenewalStart(student);
+ const suggestedEnd=editing?student.plan_expires_on:addCalendarDays(suggested,29);
  const canRecordPayment=staff?.role==='admin';
  const planPrice={monthly_1:100,monthly_2:160,monthly_3:190}[student.pilates_plan];
  const paidToday=day(new Date());
  dialog.innerHTML='<form id="monthlyRenewForm" style="padding:26px;display:grid;gap:17px">'+
- '<div><h2 style="margin:0 0 6px;font-size:22px;color:#153e32">Renovar pacote de Pilates</h2><p style="margin:0;color:#586d63">Aluno: <strong>'+esc(student.name)+'</strong></p></div>'+
+ '<div><h2 style="margin:0 0 6px;font-size:22px;color:#153e32"> '+(editing?'Editar lançamento de Pilates':'Renovar pacote de Pilates')+'</h2><p style="margin:0;color:#586d63">Aluno: <strong>'+esc(student.name)+'</strong></p></div>'+
  '<div style="background:#f2f7f4;border-radius:10px;padding:12px 14px;font-size:14px"><strong>Pacote atual</strong><div>De '+esc(fmt(student.plan_started_on))+' até '+esc(fmt(student.plan_expires_on))+'</div><small>As presenças anteriores serão preservadas.</small></div>'+
  '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:14px">'+
  '<label style="display:grid;gap:7px;font-weight:600">Início da renovação<input name="start" type="date" required value="'+esc(suggested)+'" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #bccfc5;border-radius:8px;font:inherit"></label>'+
- '<label style="display:grid;gap:7px;font-weight:600">Válido até<input name="end" type="date" required value="'+esc(addCalendarDays(suggested,29))+'" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #bccfc5;border-radius:8px;font:inherit"></label></div>'+
+ '<label style="display:grid;gap:7px;font-weight:600">Válido até<input name="end" type="date" required value="'+esc(suggestedEnd)+'" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #bccfc5;border-radius:8px;font:inherit"></label></div>'+
  (canRecordPayment?
  '<fieldset style="display:grid;gap:12px;border:1px solid #d9e5df;border-radius:8px"><legend>Pagamento recebido</legend>'+
- '<label>Valor total (R$)<input name="amount" type="number" min="0.01" max="9999999999.99" step="0.01" required value="'+esc(planPrice)+'"></label>'+
- '<label>Data do pagamento<input name="paid_on" type="date" required value="'+esc(paidToday)+'" max="'+esc(paidToday)+'"></label>'+
- '<label>Mês de competência<input name="competence_month" type="month" required value="'+esc(paidToday.slice(0,7))+'"></label>'+
- '<label>Parcelas, se pagar no cartão<input name="installments" type="number" min="1" max="24" step="1" value="1"></label>'+
- '<label><input name="already_recorded" type="checkbox" style="width:auto"> Pagamento já lançado no Financeiro</label>'+
- '<small>Escolha a forma de pagamento para renovar e registrar o valor recebido.</small></fieldset>':
+ '<label>Valor total (R$)<input name="amount" type="number" min="0.01" max="9999999999.99" step="0.01" required value="'+esc(payment?.amount??planPrice)+'"></label>'+
+ '<label>Data do pagamento<input name="paid_on" type="date" required value="'+esc(payment?.paid_on??paidToday)+'" max="'+esc(paidToday)+'"></label>'+
+ '<label>Mês de competência<input name="competence_month" type="month" required value="'+esc((payment?.competence_month??payment?.paid_on??paidToday).slice(0,7))+'"></label>'+
+ '<label>Forma de pagamento<select name="method" required><option value="">Selecione</option>'+
+ ['Pix','Dinheiro','Cartão','Transferência','Boleto'].map(method=>'<option'+(method===payment?.method?' selected':'')+'>'+method+'</option>').join('')+'</select></label>'+
+ '<label>Parcelas no cartão<input name="installments" type="number" min="1" max="24" step="1" value="'+esc(payment?.installments??1)+'"></label>'+
+ (editing?'':'<label><input name="already_recorded" type="checkbox" style="width:auto"> Pagamento já lançado no Financeiro</label>')+'</fieldset>':
  '<p style="margin:0;font-size:13px;color:#586d63">O lançamento no Financeiro é feito pelo administrador.</p>')+
  '<p id="monthlyRenewError" role="alert" style="margin:0;color:#a32626" hidden></p>'+
  '<div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap"><button type="button" class="secondary" id="monthlyRenewCancel">Cancelar</button>'+
- (canRecordPayment?['Cartão','Dinheiro','Pix'].map(method=>'<button type="submit" name="method" value="'+method+'">'+method+'</button>').join(''):'')+
- '<button type="submit" id="monthlyRenewSubmit"'+(canRecordPayment?' class="hidden" disabled':'')+'>Confirmar renovação</button></div></form>';
+ '<button type="submit" id="monthlyRenewSubmit">'+(editing?'Salvar alterações':'Confirmar renovação')+'</button></div></form>';
  document.body.append(dialog);
  const form=dialog.querySelector('form'),startInput=form.elements.start,endInput=form.elements.end;
- const submitButtons=Array.from(form.querySelectorAll('button[type="submit"]'));
- const manualSubmit=dialog.querySelector('#monthlyRenewSubmit');
+ const submitButton=dialog.querySelector('#monthlyRenewSubmit');
  let saving=false;
+ const shouldRecordPayment=()=>canRecordPayment&&!form.elements.already_recorded?.checked;
  function syncPaymentFields(){
-  if(!canRecordPayment){
-   manualSubmit.disabled=saving;
-   return;
-  }
-  const {installments,amount,paid_on,competence_month,already_recorded}=form.elements;
-  const record=!already_recorded.checked;
-  already_recorded.disabled=saving;
-  for(const input of [amount,paid_on,competence_month,installments])input.disabled=!record||saving;
-  for(const button of submitButtons){
-   const visible=button===manualSubmit?!record:record;
-   button.classList.toggle('hidden',!visible);
-   button.disabled=!visible||saving;
-  }
+  submitButton.disabled=saving;
+  if(!canRecordPayment)return;
+  const {method,installments,amount,paid_on,competence_month,already_recorded}=form.elements;
+  const record=shouldRecordPayment();
+  if(already_recorded)already_recorded.disabled=saving;
+  for(const input of [method,amount,paid_on,competence_month])input.disabled=!record||saving;
+  installments.disabled=!record||method.value!=='Cartão'||saving;
  }
- if(canRecordPayment)form.elements.already_recorded.onchange=syncPaymentFields;
+ if(canRecordPayment){
+  if(!editing)form.elements.already_recorded.onchange=syncPaymentFields;
+  form.elements.method.onchange=syncPaymentFields;
+ }
+ syncPaymentFields();
  const error=dialog.querySelector('#monthlyRenewError');
  const showError=message=>{error.textContent=message;error.hidden=false;};
  const close=()=>dialog.close();
- dialog.querySelector('#monthlyRenewCancel').onclick=close;
+ dialog.querySelector('#monthlyRenewCancel').onclick=()=>{if(!saving)close();};
+ dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault();});
  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
- startInput.addEventListener('change',()=>{if(!endInput.value||endInput.value<startInput.value)endInput.value=addCalendarDays(startInput.value,29);});
+ let previousStart=suggested;
+ startInput.addEventListener('change',()=>{
+  if(!startInput.value)return;
+  const minimumEnd=addCalendarDays(startInput.value,29);
+  if(!endInput.value||endInput.value===addCalendarDays(previousStart,29)||endInput.value<minimumEnd)endInput.value=minimumEnd;
+  previousStart=startInput.value;
+ });
  form.onsubmit=async event=>{
   event.preventDefault();
   if(saving)return;
   error.hidden=true;
-  const recordPayment=canRecordPayment&&!form.elements.already_recorded.checked;
-  const method=event.submitter?.value;
-  if(recordPayment&&!['Pix','Dinheiro','Cartão'].includes(method))return showError('Escolha Cartão, Dinheiro ou Pix.');
+  const recordPayment=shouldRecordPayment();
+  const method=form.elements.method?.value;
+  if(recordPayment&&!method)return showError('Escolha a forma de pagamento.');
   const start=startInput.value,end=endInput.value;
   if(!start||!end||end<start)return showError('Informe datas válidas. O vencimento deve ser igual ou posterior ao início.');
   const minimumEnd=addCalendarDays(start,29);
   if(end<minimumEnd)return showError(monthlyPackageDateMessage(minimumEnd));
-  if(student.plan_expires_on&&start<=student.plan_expires_on&&!confirm('A nova vigência se sobrepõe ao pacote atual. Deseja continuar?'))return;
+  if(!editing&&student.plan_expires_on&&start<=student.plan_expires_on&&!confirm('A nova vigência se sobrepõe ao pacote atual. Deseja continuar?'))return;
   saving=true;
   syncPaymentFields();
   try{
    if(recordPayment){
     const {amount,paid_on,competence_month,installments}=form.elements;
-    await api('/rest/v1/rpc/renew_monthly_package_with_payment',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({
+    const rpc=editing?'edit_pilates_renewal':'renew_monthly_package_with_payment';
+    await api('/rest/v1/rpc/'+rpc,{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({
      p_student_id:student.id,p_plan:student.pilates_plan,
      p_previous_start:student.plan_started_on||null,p_previous_end:student.plan_expires_on||null,
-     p_start:start,p_end:end,p_amount:Number(amount.value),p_paid_on:paid_on.value,
+     p_start:start,p_end:end,...(editing?{p_payment:payment}:{}),p_amount:Number(amount.value),p_paid_on:paid_on.value,
      p_competence_month:competence_month.value+'-01',
      p_method:method,p_installments:method==='Cartão'?Number(installments.value||1):1
     })});
@@ -1224,9 +1255,9 @@ document.addEventListener('click',e=>{
     if(!rows?.length)throw Error('O pacote foi alterado por outra pessoa. Atualize a página antes de tentar novamente.');
    }
    close();
-   try{await reload();}catch{notify('Renovação salva. Recarregue a página para atualizar os dados.');return;}
-   notify('Pacote renovado até '+fmt(end)+'. '+(recordPayment?'Pagamento registrado no Financeiro.':'Histórico preservado.'));
-  }catch(err){showError('Não foi possível renovar: '+(err.message||err));}finally{saving=false;syncPaymentFields();}
+   try{await reload();}catch{notify('Alteração salva. Recarregue a página para atualizar os dados.');return;}
+   notify(editing?'Lançamento atualizado. Pacote válido até '+fmt(end)+'.':'Pacote renovado até '+fmt(end)+'. '+(recordPayment?'Pagamento registrado no Financeiro.':'Histórico preservado.'));
+  }catch(err){showError('Não foi possível salvar: '+(err.message||err));}finally{saving=false;syncPaymentFields();}
  };
  dialog.showModal();
 });
