@@ -797,12 +797,12 @@ function absenceReconciliation(student,window,attendance){
  for(const w of weekly){const key=w.week_start+'|'+w.week_end;const current=groups.get(key);if(!current||w.missing_classes>current.missing_classes)groups.set(key,w);}
  const dated=(data.pilates_class_adjustments||[]).filter(a=>a.student_id===student.id&&a.status==='makeup_missed'&&
   (!window||(a.class_date>=window.start&&a.class_date<=addCalendarDays(window.end,7))));
- let undated=0;
- for(const w of groups.values()){
-  const matching=individual.concat(dated).filter(a=>a.class_date>=w.week_start&&a.class_date<=w.week_end);
-  undated+=Math.max(0,Number(w.missing_classes||0)-matching.length);
- }
- return {individual,undated,total:individual.length+undated};
+ const confirmedWithoutDate=[...groups.values()].map(week=>{
+  const matched=individual.concat(dated).filter(a=>a.class_date>=week.week_start&&a.class_date<=week.week_end).length;
+  return {...week,missing_classes:Math.max(0,Number(week.missing_classes||0)-matched)};
+ }).filter(week=>week.missing_classes>0);
+ const undated=confirmedWithoutDate.reduce((sum,week)=>sum+week.missing_classes,0);
+ return {individual,undated,total:individual.length+undated,confirmedWithoutDate};
 }
 function renderRenewals(){
  const month=$('renewalMonth').value;
@@ -1219,15 +1219,16 @@ document.addEventListener('click',e=>{
  const rows=[...presences,...adjustments.filter(a=>!presenceDays.has(a.date))].sort((a,b)=>a.date.localeCompare(b.date)||(a.kind==='presence'?-1:1));
  const absences=rows.filter(r=>r.kind==='absence'),madeUp=absences.filter(r=>r.status==='made_up').length;
  const weekly=(data.pilates_weekly_absences||[]).filter(w=>w.student_id===s.id&&w.missing_classes>0).sort((a,b)=>a.week_start.localeCompare(b.week_start));
- const weeklyConfirmed=weekly.filter(w=>w.status==='reviewed').reduce((sum,w)=>sum+w.missing_classes,0);
+ const reconciled=absenceReconciliation(s,null,presences.map(p=>({occurred_at:p.date+'T12:00:00Z'})));
+ const weeklyConfirmed=reconciled.undated;
  const weeklyPending=weekly.filter(w=>w.status!=='reviewed'&&w.status!=='excused').reduce((sum,w)=>sum+w.missing_classes,0);
  const weeklyStatus={reviewed:'Conferida',excused:'Justificada',pending_review:'Aguardando conferência'};
- const unifiedRows=[...rows,...weekly.map(w=>({date:w.week_start,kind:'weekly',week:w}))].sort((a,b)=>a.date.localeCompare(b.date)||(a.kind==='presence'?-1:1));
- const reconciled=absenceReconciliation(s,null,presences.map(p=>({occurred_at:p.date+'T12:00:00Z'})));
+ const printedWeeks=weekly.filter(w=>w.status!=='reviewed').concat(reconciled.confirmedWithoutDate);
+ const unifiedRows=[...rows,...printedWeeks.map(w=>({date:w.week_start,kind:'weekly',week:w}))].sort((a,b)=>a.date.localeCompare(b.date)||(a.kind==='presence'?-1:1));
  const limit={monthly_1:1,monthly_2:2,monthly_3:3}[s.pilates_plan]||0;
  const popup=window.open('','_blank');if(!popup)return notify('Permita abrir a janela de impressão.');
  const statusLabel={absent:'Falta confirmada',excused:'Falta justificada',made_up:'Falta reposta',makeup_missed:'Falta na reposição · aula perdida'};
- popup.document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Histórico completo — '+esc(s.name)+'</title><style>@page{size:A4;margin:12mm}body{font:13px Arial;margin:0;color:#16372c}h1{font-size:21px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:8px;text-align:left;vertical-align:top}th{background:#eef4f0}.absence{background:#fff7e8}.summary{padding:12px;background:#f3f7f4;margin:14px 0}small{color:#555}</style></head><body><h1>Vitale · Histórico completo de aulas</h1><h2>'+esc(s.name)+' · '+esc(s.student_code||'')+'</h2><p>Presenças e faltas registradas no sistema. A presença não comprova atendimento concluído.</p><div class="summary"><strong>Presenças:</strong> '+presences.length+' · <strong>Faltas com data individual:</strong> '+absences.length+' · <strong>Faltas semanais conferidas:</strong> '+weeklyConfirmed+' · <strong>Faltas semanais pendentes:</strong> '+weeklyPending+' · <strong>Total conciliado:</strong> '+reconciled.total+' · <strong>Reposições utilizadas:</strong> '+madeUp+' de '+limit+'<p><small>Os resumos semanais não informam o dia exato. O total conciliado desconta sobreposições de faltas datadas dentro da mesma semana.</small></p></div><table><thead><tr><th>Data</th><th>Situação</th><th>Professor</th><th>Detalhes</th></tr></thead><tbody>'+unifiedRows.map(r=>r.kind==='weekly'?'<tr class="absence"><td>Semana '+esc(r.week.week_start.split('-').reverse().join('/'))+' a '+esc(r.week.week_end.split('-').reverse().join('/'))+'</td><td>'+(r.week.status==='excused'?'Falta desconsiderada':esc(r.week.missing_classes)+' falta(s) apurada(s) · '+esc(weeklyStatus[r.week.status]||r.week.status))+'</td><td>—</td><td>Resumo semanal sem data individual'+(r.week.notes?' · '+esc(r.week.notes):'')+'</td></tr>':r.kind==='presence'?'<tr><td>'+esc(r.date.split('-').reverse().join('/'))+' '+esc(r.time)+'</td><td>Presença confirmada</td><td>'+esc(r.professor)+'</td><td>'+(r.source==='facial'?'Reconhecimento facial':'Registro manual')+'</td></tr>':'<tr class="absence"><td>'+esc(r.date.split('-').reverse().join('/'))+'</td><td>'+esc(statusLabel[r.status]||r.status)+'</td><td>—</td><td>'+(r.makeup_date?'Reposta em '+esc(r.makeup_date.split('-').reverse().join('/'))+'. ':'')+esc(r.note||'')+'</td></tr>').join('')+'</tbody></table></body></html>');
+ popup.document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Histórico completo — '+esc(s.name)+'</title><style>@page{size:A4;margin:12mm}body{font:13px Arial;margin:0;color:#16372c}h1{font-size:21px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:8px;text-align:left;vertical-align:top}th{background:#eef4f0}.absence{background:#fff7e8}.summary{padding:12px;background:#f3f7f4;margin:14px 0}small{color:#555}</style></head><body><h1>Vitale · Histórico completo de aulas</h1><h2>'+esc(s.name)+' · '+esc(s.student_code||'')+'</h2><p>Presenças e faltas registradas no sistema. A presença não comprova atendimento concluído.</p><div class="summary"><strong>Presenças:</strong> '+presences.length+' · <strong>Faltas com data individual:</strong> '+absences.length+' · <strong>Faltas semanais conferidas sem data:</strong> '+weeklyConfirmed+' · <strong>Faltas semanais pendentes:</strong> '+weeklyPending+' · <strong>Total conciliado:</strong> '+(absences.length+weeklyConfirmed)+' · <strong>Reposições utilizadas:</strong> '+madeUp+' de '+limit+'<p><small>Os resumos semanais não informam o dia exato. O total conciliado desconta sobreposições de faltas datadas dentro da mesma semana.</small></p></div><table><thead><tr><th>Data</th><th>Situação</th><th>Professor</th><th>Detalhes</th></tr></thead><tbody>'+unifiedRows.map(r=>r.kind==='weekly'?'<tr class="absence"><td>Semana '+esc(r.week.week_start.split('-').reverse().join('/'))+' a '+esc(r.week.week_end.split('-').reverse().join('/'))+'</td><td>'+(r.week.status==='excused'?'Falta desconsiderada':esc(r.week.missing_classes)+' falta(s) apurada(s) · '+esc(weeklyStatus[r.week.status]||r.week.status))+'</td><td>—</td><td>Resumo semanal sem data individual'+(r.week.notes?' · '+esc(r.week.notes):'')+'</td></tr>':r.kind==='presence'?'<tr><td>'+esc(r.date.split('-').reverse().join('/'))+' '+esc(r.time)+'</td><td>Presença confirmada</td><td>'+esc(r.professor)+'</td><td>'+(r.source==='facial'?'Reconhecimento facial':'Registro manual')+'</td></tr>':'<tr class="absence"><td>'+esc(r.date.split('-').reverse().join('/'))+'</td><td>'+esc(statusLabel[r.status]||r.status)+'</td><td>—</td><td>'+(r.makeup_date?'Reposta em '+esc(r.makeup_date.split('-').reverse().join('/'))+'. ':'')+esc(r.note||'')+'</td></tr>').join('')+'</tbody></table></body></html>');
  popup.document.close();popup.focus();setTimeout(()=>popup.print(),300);
 });
 
