@@ -293,7 +293,7 @@ function confirmFromWeeklyHistory(student,week){
  const dateLabel=date=>date.split('-').reverse().join('/');
  const withinWeek=date=>date>=week.week_start&&date<=week.week_end;
  const cycle=packageWindow(student);
- const withinHistory=date=>cycle?date>=cycle.start&&date<=cycle.end:withinWeek(date);
+ const withinHistory=date=>cycle?date>=cycle.start&&date<=addCalendarDays(cycle.end,7):withinWeek(date);
  const presences=cycle?packageAttendances(student):classAttendance(student,false).filter(t=>withinHistory(day(t.occurred_at)));
  const presenceDays=new Set(presences.map(t=>day(t.occurred_at)));
  const absenceLabels={absent:'Falta confirmada',excused:'Falta justificada',made_up:'Falta reposta',makeup_missed:'Falta na reposição · aula perdida'};
@@ -304,6 +304,9 @@ function confirmFromWeeklyHistory(student,week){
  weeklyHistoryDialog.setAttribute('aria-labelledby','weeklyHistoryTitle');
  const lessonLimit=monthlyLessonLimit[student.pilates_plan];
  const planLabel=pilatesPlanLabels[student.pilates_plan]||'Não cadastrado';
+ const makeupStart=cycle&&[cycle.start,week.week_start].sort().at(-1);
+ const makeupEnd=cycle&&[addCalendarDays(cycle.end,7),week.week_end,day(new Date())].sort()[0];
+ const canConfirmMakeup=makeupStart&&makeupStart<=makeupEnd;
  weeklyHistoryDialog.innerHTML='<form method="dialog" style="grid-template-columns:minmax(0,1fr)">'+
   '<h3 id="weeklyHistoryTitle">'+(cycle?'Histórico do pacote atual':'Presenças e faltas da semana')+'</h3>'+
   '<div><p><strong>'+esc(student.name)+'</strong></p>'+
@@ -313,10 +316,30 @@ function confirmFromWeeklyHistory(student,week){
   '<p>Semana em conferência: '+esc(dateLabel(week.week_start))+' a '+esc(dateLabel(week.week_end))+
   ' · '+esc(week.missing_classes)+' possível(is) falta(s)</p></div>'+
   (rows.length?'<table><thead><tr><th>Data</th><th>Situação</th><th>Detalhes</th></tr></thead><tbody>'+rows.map(row=>'<tr><td>'+esc(dateLabel(row.date))+(withinWeek(row.date)?'<br><small>Semana em conferência</small>':'')+'</td><td>'+esc(row.status)+'</td><td>'+esc(row.detail)+'</td></tr>').join('')+'</tbody></table>':'<p>Nenhuma presença ou falta com data registrada no período exibido.</p>')+
-  '<div class="toolbar"><button type="submit" value="cancel" class="secondary" autofocus>Voltar</button><button type="submit" value="confirm">Confirmar falta</button></div></form>';
+  (canConfirmMakeup?'<label>Data da reposição que o aluno faltou <input type="date" name="makeup_date" min="'+esc(makeupStart)+'" max="'+esc(makeupEnd)+'"></label>'+
+   (week.missing_classes>1?'<small>As demais faltas deste resumo serão confirmadas como faltas comuns.</small>':''):'')+
+  '<div class="toolbar"><button type="submit" value="cancel" class="secondary" autofocus>Voltar</button>'+
+  '<button type="submit" value="confirm">Confirmar falta comum</button>'+
+  (canConfirmMakeup?'<button type="submit" value="makeup">Confirmar falta na reposição</button>':'')+'</div></form>';
  weeklyHistoryDialog.returnValue='';
+ const form=weeklyHistoryDialog.querySelector('form');
+ let review=null;
+ form.onsubmit=event=>{
+  event.preventDefault();
+  const action=event.submitter?.value;
+  if(action==='makeup'){
+   const input=form.elements.makeup_date;
+   input.required=true;
+   if(!input.reportValidity()){
+    input.required=false;
+    return;
+   }
+   review={makeupDate:input.value};
+  }else if(action==='confirm')review={makeupDate:null};
+  weeklyHistoryDialog.close();
+ };
  return new Promise(resolve=>{
-  weeklyHistoryDialog.addEventListener('close',()=>resolve(weeklyHistoryDialog.returnValue==='confirm'),{once:true});
+  weeklyHistoryDialog.addEventListener('close',()=>resolve(review),{once:true});
   weeklyHistoryDialog.showModal();
  });
 }
@@ -329,6 +352,7 @@ document.addEventListener('click',async e=>{
  weeklyReviews.add(key);
  try{
   let note=null;
+  let makeupDate=null;
   if(action==='excused'){
    const week=(data.pilates_weekly_absences||[]).find(w=>w.student_id===studentId&&w.week_start===weekStart);
    const form=weeklyReasonDialog.querySelector('form');
@@ -352,12 +376,17 @@ document.addEventListener('click',async e=>{
   }else if(btn.hasAttribute('data-review-week-history')){
    const student=data.students.find(s=>s.id===studentId);
    const week=(data.pilates_weekly_absences||[]).find(w=>w.student_id===studentId&&w.week_start===weekStart&&w.status==='pending_review');
-   if(!student||!week||!await confirmFromWeeklyHistory(student,week))return;
+   if(!student||!week)return;
+   const review=await confirmFromWeeklyHistory(student,week);
+   if(!review)return;
+   makeupDate=review.makeupDate;
   }else if(!confirm('Confirmar as faltas desta semana para '+name(studentId)+'?'))return;
   btn.disabled=true;
-  await api('/rest/v1/rpc/vitale_review_weekly_absence',{method:'POST',body:JSON.stringify({p_student_id:studentId,p_week_start:weekStart,p_action:action,p_note:note})});
+  const rpc=makeupDate?'vitale_confirm_weekly_missed_makeup':'vitale_review_weekly_absence';
+  const reviewPayload=makeupDate?{p_class_date:makeupDate}:{p_action:action,p_note:note};
+  await api('/rest/v1/rpc/'+rpc,{method:'POST',body:JSON.stringify({p_student_id:studentId,p_week_start:weekStart,...reviewPayload})});
   await reload();
-  notify(action==='excused'?'Falta desconsiderada com justificativa.':'Falta confirmada pelo profissional.');
+  notify(makeupDate?'Falta na reposição confirmada. Pendência semanal resolvida.':action==='excused'?'Falta desconsiderada com justificativa.':'Falta confirmada pelo profissional.');
  }catch(error){notify(error.message||'Não foi possível revisar a falta.');}
  finally{weeklyReviews.delete(key);btn.disabled=false;}
 });
@@ -766,8 +795,13 @@ function absenceReconciliation(student,window,attendance){
  const weekly=(data.pilates_weekly_absences||[]).filter(w=>w.student_id===student.id&&w.status==='reviewed'&&(!window||w.week_start<=window.end&&w.week_end>=window.start));
  const groups=new Map();
  for(const w of weekly){const key=w.week_start+'|'+w.week_end;const current=groups.get(key);if(!current||w.missing_classes>current.missing_classes)groups.set(key,w);}
- let covered=new Set(),undated=0;
- for(const w of groups.values()){const matching=individual.filter(a=>a.class_date>=w.week_start&&a.class_date<=w.week_end);matching.forEach(a=>covered.add(a.class_date));undated+=Math.max(0,Number(w.missing_classes||0)-matching.length);}
+ const dated=(data.pilates_class_adjustments||[]).filter(a=>a.student_id===student.id&&a.status==='makeup_missed'&&
+  (!window||(a.class_date>=window.start&&a.class_date<=addCalendarDays(window.end,7))));
+ let undated=0;
+ for(const w of groups.values()){
+  const matching=individual.concat(dated).filter(a=>a.class_date>=w.week_start&&a.class_date<=w.week_end);
+  undated+=Math.max(0,Number(w.missing_classes||0)-matching.length);
+ }
  return {individual,undated,total:individual.length+undated};
 }
 function renderRenewals(){
