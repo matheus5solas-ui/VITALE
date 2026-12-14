@@ -784,11 +784,11 @@ function renderRenewals(){
   const status=window.end<currentDate?'Vencido':window.end===currentDate?'Vence hoje':'A vencer';
   const id=esc(student.id);
   return `<tr><td><strong>${esc(student.name)}</strong></td><td>${esc(student.responsible_professional_id?(professionals.get(student.responsible_professional_id)||'Profissional não listado'):'Sem profissional vinculado')}</td><td>Mensal · ${total/4}x por semana</td>
-  <td>${esc(window.end.split('-').reverse().join('/'))}</td><td>${esc(suggestedRenewalStart(student).split('-').reverse().join('/'))}</td><td>${remaining} de ${total}</td>
+  <td>${esc(window.end.split('-').reverse().join('/'))}</td><td>${esc(suggestedRenewalStart(student).split('-').reverse().join('/'))}</td><td>${student.plan_renewed_on?esc(student.plan_renewed_on.split('-').reverse().join('/')):'Sem registro'}</td><td>${remaining} de ${total}</td>
   <td>${status}${remaining===0?' · aulas esgotadas':''}</td>
   <td><button type="button" class="secondary" data-whatsapp-receipt="${id}">Enviar pelo WhatsApp</button>
   ${staff?.role!=='professional'?`<button type="button" class="secondary" data-edit-student="${id}">Editar</button> <button type="button" data-renew-monthly="${id}">Renovar pacote</button>${editPilatesRenewalButton(student)}`:''}</td></tr>`;
- }).join('')||'<tr><td colspan="8" class="empty">'+(month?'Nenhum pacote encontrado para os filtros selecionados.':'Selecione um mês para consultar os vencimentos.')+'</td></tr>';
+ }).join('')||'<tr><td colspan="9" class="empty">'+(month?'Nenhum pacote encontrado para os filtros selecionados.':'Selecione um mês para consultar os vencimentos.')+'</td></tr>';
 }
 function selectRenewalMonth(offset){
  const currentMonth=day(new Date()).slice(0,7);
@@ -1250,9 +1250,11 @@ document.addEventListener('click',async e=>{
      p_method:method,p_installments:method==='Cartão'?Number(installments.value||1):1
     })});
    }else{
-    const filter='/rest/v1/students?id=eq.'+student.id+'&plan_started_on='+(student.plan_started_on?'eq.'+student.plan_started_on:'is.null')+'&plan_expires_on='+(student.plan_expires_on?'eq.'+student.plan_expires_on:'is.null');
-    const rows=await api(filter,{method:'PATCH',body:JSON.stringify({plan_started_on:start,plan_expires_on:end})});
-    if(!rows?.length)throw Error('O pacote foi alterado por outra pessoa. Atualize a página antes de tentar novamente.');
+    await api('/rest/v1/rpc/renew_monthly_package',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({
+     p_student_id:student.id,p_plan:student.pilates_plan,
+     p_previous_start:student.plan_started_on||null,p_previous_end:student.plan_expires_on||null,
+     p_start:start,p_end:end
+    })});
    }
    close();
    try{await reload();}catch{notify('Alteração salva. Recarregue a página para atualizar os dados.');return;}
