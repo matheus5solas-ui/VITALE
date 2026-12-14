@@ -784,11 +784,12 @@ function renderRenewals(){
   const status=window.end<currentDate?'Vencido':window.end===currentDate?'Vence hoje':'A vencer';
   const id=esc(student.id);
   return `<tr><td><strong>${esc(student.name)}</strong></td><td>${esc(student.responsible_professional_id?(professionals.get(student.responsible_professional_id)||'Profissional não listado'):'Sem profissional vinculado')}</td><td>Mensal · ${total/4}x por semana</td>
+  <td>${student.plan_started_on?esc(student.plan_started_on.split('-').reverse().join('/')):'Não informado'}</td>
   <td>${esc(window.end.split('-').reverse().join('/'))}</td><td>${esc(suggestedRenewalStart(student).split('-').reverse().join('/'))}</td><td>${student.plan_renewed_on?esc(student.plan_renewed_on.split('-').reverse().join('/')):'Sem registro'}</td><td>${remaining} de ${total}</td>
   <td>${status}${remaining===0?' · aulas esgotadas':''}</td>
   <td><button type="button" class="secondary" data-whatsapp-receipt="${id}">Enviar pelo WhatsApp</button>
   ${staff?.role!=='professional'?`<button type="button" class="secondary" data-edit-student="${id}">Editar</button> <button type="button" data-renew-monthly="${id}">Renovar pacote</button>${editPilatesRenewalButton(student)}`:''}</td></tr>`;
- }).join('')||'<tr><td colspan="9" class="empty">'+(month?'Nenhum pacote encontrado para os filtros selecionados.':'Selecione um mês para consultar os vencimentos.')+'</td></tr>';
+ }).join('')||'<tr><td colspan="10" class="empty">'+(month?'Nenhum pacote encontrado para os filtros selecionados.':'Selecione um mês para consultar os vencimentos.')+'</td></tr>';
 }
 function selectRenewalMonth(offset){
  const currentMonth=day(new Date()).slice(0,7);
