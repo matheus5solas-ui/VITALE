@@ -829,6 +829,13 @@ $('renewalNextMonth').onclick=()=>selectRenewalMonth(1);
 $('showClassHistory').onclick=()=>showRenewals(false);
 $('showRenewals').onclick=()=>showRenewals(true);
 
+function halfwayPackage(student){
+ const total=monthlyLessonLimit[student.pilates_plan];
+ if(!total||isTestStudent(student))return null;
+ const {lessons,remaining}=packageUsage(student);
+ const used=lessons.length;
+ return used>=total/2&&remaining>0?{used,total,remaining}:null;
+}
 let classSearchQuery='';
 function renderClasses(){
  if(!$('classRenewals').classList.contains('hidden'))renderRenewals();
@@ -861,6 +868,15 @@ function renderClasses(){
  reminder.classList.toggle('hidden',!renewals.length);
  reminder.innerHTML=renewals.length?'<strong>Pacotes esgotados · renovação pendente</strong><ul>'+
   renewals.map(student=>'<li>'+esc(student.name)+' <button type="button" class="secondary" data-whatsapp-receipt="'+esc(student.id)+'">Enviar pelo WhatsApp</button></li>').join('')+'</ul>':'';
+ const halfway=filteredByProfessional.flatMap(student=>{
+  const progress=halfwayPackage(student);
+  return progress?[{student,...progress}]:[];
+ });
+ const halfwayReminder=$('packageHalfwayReminder');
+ halfwayReminder.classList.toggle('hidden',halfway.length===0);
+ halfwayReminder.innerHTML=halfway.length?'<strong>Metade do pacote atingida</strong><ul>'+
+  halfway.map(({student,used,total})=>'<li>'+esc(student.name)+' · '+used+' de '+total+
+   ' aulas <button type="button" class="secondary" data-whatsapp-halfway="'+esc(student.id)+'">Abrir mensagem no WhatsApp</button></li>').join('')+'</ul>':'';
  const studentFilter=$('classStudentFilter');
  const previousSelection=studentFilter.value;
  const nameCounts=new Map();
@@ -1046,6 +1062,23 @@ $('whatsappTestForm').onsubmit=event=>{
  openWhatsappMessage(phone,form.querySelector('textarea').value);
 };
 
+document.addEventListener('click',e=>{
+ const button=e.target.closest('[data-whatsapp-halfway]');
+ if(!button)return;
+ const student=data.students.find(s=>s.id===button.dataset.whatsappHalfway&&s.active);
+ const progress=student&&halfwayPackage(student);
+ if(!progress)return notify('O saldo mudou. Atualize a lista do pacote.');
+ const phone=whatsappPhone(student.phone);
+ if(!phone)return notify('Cadastre um telefone válido com DDD em Alunos e pacientes.');
+ const firstName=student.name.trim().split(/\s+/)[0];
+ const {used,total,remaining}=progress;
+ openWhatsappMessage(phone,[
+  'Olá, '+firstName+'! Aqui é da Vitale Fisioterapia e Pilates.',
+  'Você já atingiu a metade do seu pacote: realizou '+used+' de '+total+' aulas de Pilates.',
+  'No momento, você tem '+(remaining===1?'1 aula disponível':remaining+' aulas disponíveis')+'.',
+  'Até a próxima aula!'
+ ].join('\n\n'));
+});
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-whatsapp-receipt]');if(!b)return;
  const student=data.students.find(s=>s.id===b.dataset.whatsappReceipt);if(!student)return;
