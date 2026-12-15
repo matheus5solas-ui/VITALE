@@ -96,6 +96,45 @@ function renderRevenueBreakdown(entries, students){
   '<th scope="col">% do mês</th></tr></thead><tbody>'+lines+'</tbody><tfoot><tr>'+
   '<th scope="row">Total recebido</th><td><strong>'+money(total/100)+'</strong></td><td>100%</td></tr></tfoot></table>';
 }
+function renderFinanceTrend(entries, selectedMonth, showExpenses, activityLabel) {
+ const panel=$('financeTrend');
+ const [year,month]=selectedMonth.split('-').map(Number);
+ panel.classList.toggle('hidden',!year||!month);
+ if(!year||!month)return;
+ const formatter=new Intl.DateTimeFormat('pt-BR',{month:'short',year:'numeric',timeZone:'UTC'});
+ const months=Array.from({length:6},(_,index)=>{
+  const date=new Date(Date.UTC(year,month-6+index,1));
+  return [date.toISOString().slice(0,7),{label:formatter.format(date),income:0,paid:0,pending:0}];
+ });
+ const totals=new Map(months);
+ for(const entry of entries){
+  const period=totals.get((entry.competence_month||entry.paid_on||'').slice(0,7));
+  if(!period)continue;
+  const status=entry.settlement_status||'received';
+  const cents=Math.round(Number(entry.amount)*100);
+  if(entry.kind==='income'&&status==='received')period.income+=cents;
+  if(showExpenses&&entry.kind==='expense'){
+   if(status==='received')period.paid+=cents;
+   if(status==='pending')period.pending+=cents;
+  }
+ }
+ const values=[...totals.values()];
+ const scale=Math.max(1,...values.flatMap(({income,paid,pending})=>[income,paid,pending]));
+ const [previous,current]=values.slice(-2);
+ const delta=current.income-previous.income;
+ const percent=previous.income>0?' ('+new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'}).format(delta/previous.income)+')':'';
+ const comparison=delta===0?'Recebimentos iguais ao mês anterior.':
+  'Recebimentos '+money(Math.abs(delta)/100)+(delta>0?' acima':' abaixo')+' do mês anterior'+percent+'.';
+ const series=showExpenses?[['income','Recebimentos'],['paid','Despesas pagas'],['pending','Despesas em aberto']]:[['income','Recebimentos']];
+ const labels=series.map(([key,label])=>'<span><i class="finance-trend-'+key+'"></i>'+label+'</span>').join('');
+ const chart=values.map(period=>'<div class="finance-trend-month"><strong>'+esc(period.label)+'</strong><div>'+
+  series.map(([key,label])=>'<div class="finance-trend-line"><span class="chart-track" aria-hidden="true"><span class="finance-trend-'+key+
+   '" style="width:'+(period[key]/scale*100)+'%"></span></span><span aria-label="'+label+' '+money(period[key]/100)+'">'+money(period[key]/100)+'</span></div>').join('')+
+  (showExpenses?'<small>Saldo dos lançamentos pagos '+money((period.income-period.paid)/100)+'</small>':'')+'</div></div>').join('');
+ panel.innerHTML='<h3>Evolução mês a mês</h3><p>Últimos 6 meses até a competência selecionada'+
+  (activityLabel?' · '+esc(activityLabel):'')+'. Valores conforme os lançamentos registrados.</p>'+
+  '<p><strong>'+comparison+'</strong></p><div class="finance-trend-legend">'+labels+'</div>'+chart;
+}
 function render(){const d=currentData(),role=currentStaff()?.role;
 const testStudentIds=new Set(d.students.filter(isTestStudent).map(student=>student.id));
 renderPhysioMonthlyHistory({
@@ -106,9 +145,13 @@ const options='<option value="">Selecione</option>'+d.students.map(s=>`<option v
 const activity=$('ledgerActivity').value;
 const otherIncome=otherIncomeCategories.has(activity);
 const activities=new Map(d.students.map(student=>[student.id,student.activity]));
-const monthEntries=rows.ledger.filter(r=>(r.competence_month||r.paid_on).startsWith($('financeMonth').value)&&r.settlement_status!=='cancelled'&&!testStudentIds.has(r.student_id));
+const selectedMonth=$('financeMonth').value;
+const validEntries=rows.ledger.filter(r=>r.settlement_status!=='cancelled'&&!testStudentIds.has(r.student_id));
+const monthEntries=validEntries.filter(r=>(r.competence_month||r.paid_on||'').startsWith(selectedMonth));
+const matchesOrigin=r=>!activity||(r.kind==='income'&&(otherIncome?r.category===activity:paymentActivity(r,activities.get(r.student_id))===activity));
 renderRevenueBreakdown(monthEntries,d.students);
-const list=monthEntries.filter(r=>!activity||(r.kind==='income'&&(otherIncome?r.category===activity:paymentActivity(r,activities.get(r.student_id))===activity)));
+const list=monthEntries.filter(matchesOrigin);
+if(role==='admin')renderFinanceTrend(validEntries.filter(matchesOrigin),selectedMonth,!activity,otherIncomeCategories.get(activity)??activity);
 $('costChart').classList.toggle('hidden',Boolean(activity)||role!=='admin');
 const total=(kind,status='received')=>list.filter(r=>r.kind===kind&&(r.settlement_status||'received')===status).reduce((sum,r)=>sum+Number(r.amount),0);
 $('financeSummary').innerHTML=`<div class="card">Recebimentos${activity?' de '+esc(otherIncomeCategories.get(activity)??activity):''}<b>${money(total('income'))}</b></div>`+(role==='admin'&&!activity?`<div class="card">Despesas pagas<b>${money(total('expense'))}</b></div><div class="card">Despesas em aberto<b>${money(total('expense','pending'))}</b></div><div class="card">Saldo do mês<b>${money(total('income')-total('expense'))}</b></div>`:'');
