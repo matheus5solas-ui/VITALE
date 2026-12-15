@@ -237,8 +237,8 @@ function render(){
   (staff?.role!=='professional'||s.responsible_professional_id===session?.user?.id)));
  const absenceSummary=$('weeklyAbsenceSummary');
  if(absenceSummary){
-  const rows=(data.pilates_weekly_absences||[]).filter(w=>w.missing_classes>0&&data.students.some(s=>s.id===w.student_id&&s.active&&(staff?.role!=='professional'||s.responsible_professional_id===session?.user?.id)));
-  absenceSummary.innerHTML=rows.length?'<h3>Faltas e justificativas</h3>'+rows.sort((a,b)=>b.week_start.localeCompare(a.week_start)).map(w=>'<p><strong>'+esc(name(w.student_id))+'</strong> · semana '+esc(w.week_start)+' a '+esc(w.week_end)+' · '+w.missing_classes+' aula(s): <strong>'+({pending_review:'Aguardando conferência',reviewed:'Falta confirmada',excused:'Desconsiderada / justificada'}[w.status]||esc(w.status))+'</strong>'+(w.notes?' · '+esc(w.notes):'')+'</p>').join(''):'<p>Nenhuma falta apurada.</p>';
+  const rows=(data.pilates_weekly_absences||[]).filter(w=>w.status==='pending_review'&&w.missing_classes>0&&data.students.some(s=>s.id===w.student_id&&s.active&&(staff?.role!=='professional'||s.responsible_professional_id===session?.user?.id)));
+  absenceSummary.innerHTML=rows.length?'<h3>Faltas e justificativas</h3>'+rows.sort((a,b)=>b.week_start.localeCompare(a.week_start)).map(w=>'<p><strong>'+esc(name(w.student_id))+'</strong> · semana '+esc(w.week_start)+' a '+esc(w.week_end)+' · '+w.missing_classes+' aula(s): <strong>Aguardando conferência</strong></p>').join(''):'<p>Nenhuma falta aguardando conferência.</p>';
  }
  const absenceBox=$('weeklyAbsenceAlerts');
  if(absenceBox){
