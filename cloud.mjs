@@ -871,7 +871,17 @@ function halfwayPackage(student){
  if(!total||isTestStudent(student))return null;
  const {lessons,remaining}=packageUsage(student);
  const used=lessons.length;
- return used>=total/2&&remaining>0?{used,total,remaining}:null;
+ return used>=total/2&&remaining>0?{used,total,remaining,lessons}:null;
+}
+function halfwayAttendanceDetails(lessons){
+ const format=new Intl.DateTimeFormat('pt-BR',{
+  timeZone:'America/Fortaleza',dateStyle:'short',timeStyle:'short'
+ });
+ return lessons.map(lesson=>{
+  const source=lesson.source==='facial'?'Reconhecimento facial':
+   lesson.source==='manual'?'Registro manual':'Origem não informada';
+  return format.format(new Date(lesson.occurred_at))+' · '+source;
+ });
 }
 let classSearchQuery='';
 function renderClasses(){
@@ -913,9 +923,15 @@ function renderClasses(){
  });
  const halfwayReminder=$('packageHalfwayReminder');
  halfwayReminder.classList.toggle('hidden',halfway.length===0);
- halfwayReminder.innerHTML=halfway.length?'<strong>Metade do pacote atingida</strong><ul>'+
-  halfway.map(({student,used,total})=>'<li>'+esc(student.name)+' · '+used+' de '+total+
-   ' aulas <button type="button" class="secondary" data-whatsapp-halfway="'+esc(student.id)+'">Abrir mensagem no WhatsApp</button></li>').join('')+'</ul>':'';
+ halfwayReminder.innerHTML=halfway.length?'<h3>Metade do pacote atingida</h3><ul class="halfway-reminder-list">'+
+  halfway.map(({student,used,total,remaining,lessons})=>
+   '<li><div class="halfway-reminder-header"><div><strong>'+esc(student.name)+'</strong><br><small>'+used+' de '+total+
+   ' aulas realizadas · '+remaining+' disponível(is)</small></div>'+
+   '<button type="button" class="secondary" data-whatsapp-halfway="'+esc(student.id)+'">Abrir mensagem no WhatsApp</button></div>'+
+   '<details><summary>Conferir presenças ('+used+')</summary><ol>'+
+   halfwayAttendanceDetails(lessons).map(detail=>'<li>'+esc(detail)+'</li>').join('')+'</ol></details></li>'
+  ).join('')+'</ul>':'';
+
  const studentFilter=$('classStudentFilter');
  const previousSelection=studentFilter.value;
  const nameCounts=new Map();
@@ -1112,12 +1128,18 @@ document.addEventListener('click',e=>{
  const phone=whatsappPhone(student.phone);
  if(!phone)return notify('Cadastre um telefone válido com DDD em Alunos e pacientes.');
  const firstName=student.name.trim().split(/\s+/)[0];
- const {used,total,remaining}=progress;
+ const {used,total,remaining,lessons}=progress;
+ const period=packageWindow(student);
+ const formatDate=date=>date.split('-').reverse().join('/');
+ const dates=halfwayAttendanceDetails(lessons).map((detail,index)=>(index+1)+'. '+detail);
  openWhatsappMessage(phone,[
-  'Olá, '+firstName+'! Aqui é da Vitale Fisioterapia e Pilates.',
-  'Você já atingiu a metade do seu pacote: realizou '+used+' de '+total+' aulas de Pilates.',
-  'No momento, você tem '+(remaining===1?'1 aula disponível':remaining+' aulas disponíveis')+'.',
-  'Até a próxima aula!'
+  '*Vitale Fisioterapia e Pilates*',
+  'Olá, '+firstName+'! Você já atingiu a metade do seu pacote de Pilates.',
+  '*Vigência do pacote:* '+formatDate(period.start)+' a '+formatDate(period.end)+'\n'+
+   '*Aulas realizadas:* '+used+' de '+total+'\n'+
+   '*Saldo disponível hoje:* '+remaining+(remaining===1?' aula':' aulas'),
+  '*Presenças registradas no pacote*\n'+dates.join('\n'),
+  'Se tiver dúvidas sobre algum registro, fale com a gente. Até a próxima aula!'
  ].join('\n\n'));
 });
 document.addEventListener('click',e=>{
