@@ -420,7 +420,7 @@ export {api,esc,day,today,notify,reload,allRows};
 export const currentStaff=()=>staff;
 export const currentData=()=>data;
 export const isTestStudent=student=>student.student_code==='VT-28472R';
-import('./management.mjs?v=20261215-finance-trend');
+import('./management.mjs?v=20261216-finance-columns');
 import('./training.mjs');
 window.addEventListener('vitale:team',()=>reload().catch(e=>notify(e.message)));
 
