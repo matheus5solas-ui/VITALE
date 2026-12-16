@@ -127,13 +127,27 @@ function renderFinanceTrend(entries, selectedMonth, showExpenses, activityLabel)
   'Recebimentos '+money(Math.abs(delta)/100)+(delta>0?' acima':' abaixo')+' do mês anterior'+percent+'.';
  const series=showExpenses?[['income','Recebimentos'],['paid','Despesas pagas'],['pending','Despesas em aberto']]:[['income','Recebimentos']];
  const labels=series.map(([key,label])=>'<span><i class="finance-trend-'+key+'"></i>'+label+'</span>').join('');
- const chart=values.map(period=>'<div class="finance-trend-month"><strong>'+esc(period.label)+'</strong><div>'+
-  series.map(([key,label])=>'<div class="finance-trend-line"><span class="chart-track" aria-hidden="true"><span class="finance-trend-'+key+
-   '" style="width:'+(period[key]/scale*100)+'%"></span></span><span aria-label="'+label+' '+money(period[key]/100)+'">'+money(period[key]/100)+'</span></div>').join('')+
-  (showExpenses?'<small>Saldo dos lançamentos pagos '+money((period.income-period.paid)/100)+'</small>':'')+'</div></div>').join('');
+ const axisFormat=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0,minimumFractionDigits:0});
+ const magnitude=10**Math.floor(Math.log10(Math.max(100,scale/4)));
+ const tickSize=Math.ceil(scale/(4*magnitude))*magnitude;
+ const axisMax=tickSize*4;
+ const ticks=Array.from({length:5},(_,index)=>axisFormat.format(tickSize*(4-index)/100));
+ const chart='<div class="finance-trend-scroll"><div class="finance-trend-chart">'+
+  '<div class="finance-trend-axis" aria-hidden="true">'+ticks.map(tick=>'<span>'+tick+'</span>').join('')+'</div>'+
+  '<div class="finance-trend-groups" aria-hidden="true">'+values.map(period=>'<div class="finance-trend-month">'+
+   '<div class="finance-trend-columns">'+series.map(([key,label])=>'<span class="finance-trend-'+key+
+    '" title="'+label+' · '+esc(period.label)+' · '+money(period[key]/100)+'" style="height:'+(period[key]/axisMax*100)+'%"></span>').join('')+
+   '</div><strong>'+esc(period.label)+'</strong></div>').join('')+'</div></div></div>';
+ const tableColumns=showExpenses?series.concat([['balance','Saldo']]):series;
+ const details='<details class="finance-trend-details"><summary>Ver valores por mês</summary><div class="finance-trend-scroll">'+
+  '<table><thead><tr><th scope="col">Competência</th>'+
+  tableColumns.map(([,label])=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+
+  values.map(period=>'<tr><th scope="row">'+esc(period.label)+'</th>'+tableColumns.map(([key])=>
+   '<td>'+money((key==='balance'?period.income-period.paid:period[key])/100)+'</td>').join('')+'</tr>').join('')+
+  '</tbody></table></div></details>';
  panel.innerHTML='<h3>Evolução mês a mês</h3><p>Últimos 6 meses até a competência selecionada'+
   (activityLabel?' · '+esc(activityLabel):'')+'. Valores conforme os lançamentos registrados.</p>'+
-  '<p><strong>'+comparison+'</strong></p><div class="finance-trend-legend">'+labels+'</div>'+chart;
+  '<p><strong>'+comparison+'</strong></p><div class="finance-trend-legend">'+labels+'</div>'+chart+details;
 }
 function render(){const d=currentData(),role=currentStaff()?.role;
 const testStudentIds=new Set(d.students.filter(isTestStudent).map(student=>student.id));
