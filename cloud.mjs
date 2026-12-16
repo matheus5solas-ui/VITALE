@@ -1153,9 +1153,8 @@ document.addEventListener('click',e=>{
  const total=student.pilates_plan==='test_2'?2:monthlyLessonLimit[student.pilates_plan]||0;
  const used=lessons.length;
  const adjustments=(data.pilates_class_adjustments||[]).filter(a=>a.student_id===student.id&&inPeriod(a.class_date));
- const absenceDates=[...new Set(adjustments.filter(a=>['absent','excused','made_up'].includes(a.status)).map(a=>a.class_date))].filter(d=>!lessons.some(t=>day(t.occurred_at)===d)).sort();
- const weekly=(data.pilates_weekly_absences||[]).filter(w=>w.student_id===student.id&&w.status==='reviewed'&&(!period||(w.week_start<=period.end&&w.week_end>=period.start))).reduce((n,w)=>n+w.missing_classes,0);
- const absentCount=Math.max(absenceDates.length,weekly);
+ const {individual,undated,total:absentCount,confirmedWithoutDate}=absenceReconciliation(student,period,classAttendance(student));
+ const absenceDates=[...new Set(individual.map(a=>a.class_date))].sort();
  const limit={monthly_1:1,monthly_2:2,monthly_3:3}[student.pilates_plan]||0;
  const madeUp=adjustments.filter(a=>a.status==='made_up').length;
  const format=d=>d.split('-').reverse().join('/');
@@ -1178,7 +1177,9 @@ document.addEventListener('click',e=>{
   '*FALTAS*',
   '❌ Total: '+absentCount,
   '📆 Datas: '+(absenceDates.length?absenceDates.map(format).join(', '):absentCount?'Sem datas individuais registradas':'Nenhuma'),
-  ...(absentCount>absenceDates.length?['ℹ️ '+(absentCount-absenceDates.length)+' falta(s) constam apenas no resumo semanal.']:[]),
+  ...(undated?['ℹ️ '+(undated===1?'1 falta sem data individual:':undated+' faltas sem data individual:'),
+   ...confirmedWithoutDate.map(week=>'• '+format(week.week_start)+' a '+format(week.week_end)+
+    ' · '+week.missing_classes+(week.missing_classes===1?' falta':' faltas'))]:[]),
   '',
   '*REPOSIÇÕES*',
   '🔄 Limite permitido: '+limit,
